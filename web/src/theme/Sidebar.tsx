@@ -212,7 +212,6 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
       <Later>
         <FocusEnter />
       </Later>
-      <ProjectSwitcher />
       <nav>
         {favs.length > 0 && (
           <div className="nav-favs" data-tour="nav-favs">
@@ -337,6 +336,7 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
           </button>
         </div>
       ) : null}
+      <div className="side-project-foot"><ProjectSwitcher /></div>
       <div className="foot" data-tour="account">
         {rail ? (
           <>

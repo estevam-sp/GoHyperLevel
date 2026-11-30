@@ -12,28 +12,28 @@ import { now } from '../core/util.js';
 
 export const SYSTEM_MAILS: Record<string, { label: string; vars: string[]; subject: string; body: string }> = {
   invite: {
-    label: 'Einladung (Anmelde-Link)',
+    label: 'Convite (link de acesso)',
     vars: ['brand.name', 'link', 'days'],
-    subject: 'Einladung zu {{brand.name}}',
-    body: 'Hallo,\n\ndu bist zu {{brand.name}} eingeladen. Mit diesem Link meldest du dich an ({{days}} Tage gültig, einmal nutzbar):\n{{link}}\n\nViele Grüße\n{{brand.name}}',
+    subject: 'Convite para {{brand.name}}',
+    body: 'Olá,\n\nvocê foi convidado para {{brand.name}}. Use este link para entrar (válido por {{days}} dias, uso único):\n{{link}}\n\nAbraços,\n{{brand.name}}',
   },
   magic_login: {
-    label: 'Anmelde-Link per E-Mail',
+    label: 'Link de acesso por e-mail',
     vars: ['brand.name', 'link', 'user.name'],
-    subject: 'Dein Anmelde-Link für {{brand.name}}',
-    body: 'Hallo {{user.name}},\n\nhier ist dein Anmelde-Link für {{brand.name}}. Er gilt 15 Minuten und nur einmal:\n{{link}}\n\nDu hast keinen Link angefordert? Dann ignoriere diese E-Mail einfach.\n\n{{brand.name}}',
+    subject: 'Seu link de acesso para {{brand.name}}',
+    body: 'Olá {{user.name}},\n\naqui está o seu link de acesso para {{brand.name}}. Ele vale por 15 minutos e só pode ser usado uma vez:\n{{link}}\n\nNão pediu um link? Então é só ignorar este e-mail.\n\n{{brand.name}}',
   },
   saas_welcome: {
-    label: 'SaaS: Willkommen & Passwort festlegen',
+    label: 'SaaS: boas-vindas e definir senha',
     vars: ['brand.name', 'link', 'user.name', 'user.email', 'location.name', 'plan.name', 'days', 'app_url', 'brand.support_email'],
-    subject: 'Willkommen bei {{brand.name}} – lege dein Passwort fest',
-    body: 'Hallo {{user.name}},\n\ndein Konto „{{location.name}}“ bei {{brand.name}} ist bereit (Tarif „{{plan.name}}“).\n\nLege hier dein Passwort fest – der Link ist {{days}} Tage gültig:\n{{link}}\n\nDanach meldest du dich unter {{app_url}} mit {{user.email}} an.\n\nViele Grüße\n{{brand.name}}',
+    subject: 'Boas-vindas a {{brand.name}} – defina a sua senha',
+    body: 'Olá {{user.name}},\n\na sua conta “{{location.name}}” em {{brand.name}} está pronta (plano “{{plan.name}}”).\n\nDefina a sua senha aqui – o link vale por {{days}} dias:\n{{link}}\n\nDepois entre em {{app_url}} com {{user.email}}.\n\nAbraços,\n{{brand.name}}',
   },
   saas_new_account: {
-    label: 'SaaS: weiteres Konto für bestehende Person',
+    label: 'SaaS: nova conta para pessoa já cadastrada',
     vars: ['brand.name', 'link', 'user.name', 'location.name', 'plan.name'],
-    subject: 'Dein neues Konto bei {{brand.name}}',
-    body: 'Hallo {{user.name}},\n\ndein neues Konto „{{location.name}}“ bei {{brand.name}} ist bereit (Tarif „{{plan.name}}“). Du findest es nach dem Login unter {{link}}.\n\nViele Grüße\n{{brand.name}}',
+    subject: 'Sua nova conta em {{brand.name}}',
+    body: 'Olá {{user.name}},\n\na sua nova conta “{{location.name}}” em {{brand.name}} está pronta (plano “{{plan.name}}”). Você a encontra depois do login em {{link}}.\n\nAbraços,\n{{brand.name}}',
   },
 };
 
