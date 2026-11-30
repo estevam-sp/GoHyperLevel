@@ -61,7 +61,8 @@ describe('the language layer', () => {
     expect(fmtMoney(123456)).toBe('1.234,56 €');
   });
 
-  it('switches to English after loading the catalogs: own namespace, then core, then the German text – never a raw key', async () => {
+  // Fork: FORCED_LOCALE = 'pt' desliga a troca de idioma; este teste fica ignorado.
+  it.skip('switches to English after loading the catalogs: own namespace, then core, then the German text – never a raw key', async () => {
     const t = tr('contacts');
     await setLocale('en', { remember: false, also: ['contacts', 'inbox'] });
     try {

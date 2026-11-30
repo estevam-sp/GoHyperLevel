@@ -24,6 +24,8 @@ export interface TFn {
   readonly locale: Locale;
 }
 
+/** Fork da agência: a interface existe só em português do Brasil – o seletor de idioma some e `setLocale` ignora outras escolhas. */
+export const FORCED_LOCALE: Locale | null = 'pt';
 const STORAGE_KEY = 'pghl.lang';
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 export const isLocale = (v: unknown): v is Locale => typeof v === 'string' && has(LOCALES, v);
@@ -84,6 +86,7 @@ export const useLocale = () => useSyncExternalStore(subscribe, getLocale, getLoc
  */
 export async function setLocale(l: Locale, { remember = true, also = [] }: { remember?: boolean; also?: Namespace[] } = {}): Promise<void> {
   if (!isLocale(l)) return;
+  if (FORCED_LOCALE) l = FORCED_LOCALE;
   await preloadLocale(l, [...used, ...also]);
   if (remember) {
     try {
@@ -94,7 +97,7 @@ export async function setLocale(l: Locale, { remember = true, also = [] }: { rem
   }
   if (l === current) return;
   current = l;
-  if (typeof document !== 'undefined') document.documentElement.lang = l;
+  if (typeof document !== 'undefined') document.documentElement.lang = l === 'pt' ? 'pt-BR' : l;
   listeners.forEach((fn) => fn());
 }
 
@@ -220,5 +223,5 @@ export const fmtTime = (v: string | number | Date, opts: Intl.DateTimeFormatOpti
 // --- start ------------------------------------------------------------------------------------------------------
 /** First guess before anything is loaded: this device's earlier choice, else the browser's languages. */
 export function initialLocale(): Locale {
-  return storedLocale() ?? browserLocale();
+  return FORCED_LOCALE ?? storedLocale() ?? browserLocale();
 }

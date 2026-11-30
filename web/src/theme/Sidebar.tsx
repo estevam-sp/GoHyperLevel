@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { api } from '../api';
-import { VersionTag, leftDemo } from '../demo';
+import { leftDemo } from '../demo';
+import { AboutLink } from '../pages/About';
 import { Icon, type IconName } from '../icons';
 import { Later, lazyPages } from '../lazy';
 import { ChatBadge } from '../pages/collab-badge';
@@ -369,7 +370,7 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
               {t('Abmelden')}
             </a>
             <br />
-            <VersionTag />
+            <AboutLink />
           </>
         )}
       </div>
