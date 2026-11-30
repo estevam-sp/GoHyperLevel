@@ -1,0 +1,33 @@
+import type { Catalog } from '../registry';
+
+/** Português (Brasil) – socialcomments. */
+export default {
+  "Abbrechen": "Cancelar",
+  "Antwort veröffentlicht": "Resposta publicada",
+  "Antworten": "Responder",
+  "Ausblenden": "Ocultar",
+  "Ausgeblendet": "Oculto",
+  "Beitrag öffnen": "Abrir publicação",
+  "Einblenden": "Mostrar",
+  "Erst oben eine Seite verbinden.": "Conecte uma página acima primeiro.",
+  "Facebook und Instagram (Meta-Webhook: Seite „feed“, Instagram „comments“)": "Facebook e Instagram (webhook da Meta: página “feed”, Instagram “comments”)",
+  "Gespeichert": "Salvo",
+  "KI-Vorschlag": "Sugestão da IA",
+  "Keine aktive LinkedIn-Verbindung unter Apps → Nango.": "Nenhuma conexão ativa do LinkedIn em Apps → Nango.",
+  "Keine aktive YouTube-Verbindung unter Apps → Nango.": "Nenhuma conexão ativa do YouTube em Apps → Nango.",
+  "Kommentare im Posteingang": "Comentários na caixa de entrada",
+  "Kommentare unter euren Beiträgen landen als Kanal „Kommentare“ in Konversationen – mit öffentlicher Antwort, Ausblenden und KI-Vorschlag.": "Os comentários nas suas publicações chegam em Conversas como o canal “Comentários” – com resposta pública, ocultar e sugestão da IA.",
+  "LinkedIn-Organisation": "Organização no LinkedIn",
+  "LinkedIn-Unternehmensseite (über Nango, alle 15 Minuten)": "Página da empresa no LinkedIn (via Nango, a cada 15 minutos)",
+  "Organisations-ID, z. B. 12345678": "ID da organização, ex.: 12345678",
+  "Schreibe…": "Escrevendo…",
+  "Sende…": "Enviando…",
+  "Wieder sichtbar": "Visível novamente",
+  "YouTube (über eine Nango-Verbindung, alle 15 Minuten)": "YouTube (via conexão Nango, a cada 15 minutos)",
+  "Zuletzt abgerufen {when}": "Última busca {when}",
+  "ausgeblendet": "oculto",
+  "Öffentlich antworten": "Responder publicamente",
+  "Öffentlich beantwortet {when}": "Respondido publicamente {when}",
+  "Öffentliche Antwort unter dem Kommentar …": "Resposta pública ao comentário …",
+  "Öffentliche Antwort": "Resposta pública",
+} satisfies Catalog;
