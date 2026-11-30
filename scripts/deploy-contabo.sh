@@ -102,6 +102,8 @@ else
   env_set PGHL_SECRET "$(rand 64)"
   say "Gerado $DIR/.env (modo 600)"
 fi
+# remove linhas soltas (nem comentário, nem CHAVE=valor): o .env.example traz uma, e o Docker se recusa a ler o arquivo
+awk '/^#/ || /^$/ || /^[A-Za-z_][A-Za-z0-9_]*=/' .env > .env.clean && mv .env.clean .env && chmod 600 .env
 env_set GOHIGH_IMAGE "$IMAGE" # constrói o código do fork em vez de baixar a imagem oficial
 
 PROFILES=(--profile caddy)
@@ -128,6 +130,7 @@ done
 [ "$OK" = "1" ] || die "O HyperLevel não respondeu. Veja: cd $DIR && docker compose logs gohigh"
 
 # --- 5. visual Fôlego como padrão da agência (só na primeira instalação) -----------------------------------------
+[ -n "$NEW_PASSWORD" ] || NEW_PASSWORD="$(env_get PGHL_ADMIN_PASSWORD)" # reexecução: a senha da primeira subida ainda está no .env
 if [ -n "$NEW_PASSWORD" ] && [ "${FOLEGO_NO_LOOK:-0}" != "1" ]; then
   say "Aplicando o visual Fôlego como padrão da agência"
   JAR="$(mktemp)"
