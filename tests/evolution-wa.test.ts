@@ -9,6 +9,7 @@ const DATA_PNG = `data:image/png;base64,${PNG}`;
 const KEY = 'test-evolution-key'; // oss-check: allow (chave falsa de teste)
 const calls: { method: string; path: string; body: any; apikey: string }[] = [];
 const states: Record<string, string> = {};
+const gone = new Set<string>(); // instâncias que a Evolution "perdeu"
 let sent = 0;
 const fake = async (url: string, init: RequestInit = {}) => {
   const path = new URL(url).pathname;
@@ -18,7 +19,9 @@ const fake = async (url: string, init: RequestInit = {}) => {
   calls.push({ method, path, body, apikey });
   const json = (d: any, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
   if (apikey !== KEY) return json({ message: 'Unauthorized' }, 401);
-  if (method === 'POST' && path === '/instance/create') return json({ instance: { instanceName: body.instanceName, status: 'created' } }, 201);
+  const nameOf = path.split('/').pop()!;
+  if (gone.has(nameOf) && path !== '/instance/create') return json({ status: 404, error: 'Not Found', response: { message: [`The "${nameOf}" instance does not exist`] } }, 404);
+  if (method === 'POST' && path === '/instance/create') return (gone.delete(body.instanceName), json({ instance: { instanceName: body.instanceName, status: 'created' } }, 201));
   const inst = path.split('/').pop()!;
   if (method === 'GET' && path.startsWith('/instance/connectionState/')) return json({ instance: { instanceName: inst, state: states[inst] ?? 'close' } });
   if (method === 'GET' && path.startsWith('/instance/connect/')) return json({ base64: 'data:image/png;base64,QRDATA', code: '2@abc', pairingCode: null });
@@ -302,5 +305,37 @@ describe('mídia, biblioteca, agendamento e workflow', () => {
     expect(res).toContain('enviada');
     expect(lastCall('/message/sendMedia/').body.caption).toBe('Oi Carlos!');
     await expect(act(run, { library_label: 'não existe' }, {})).rejects.toThrow('não encontrada');
+  });
+});
+
+describe('instância que sumiu da Evolution', () => {
+  it('envio falha com mensagem clara e o número volta a "desconectado"', async () => {
+    const n = nums[0];
+    const c = t.app.db.get('SELECT id FROM contacts WHERE phone = ?', '+5511999990000').id as string;
+    t.app.db.run("UPDATE evo_numbers SET status = 'open' WHERE id = ?", n.id);
+    gone.add(n.instance);
+    const r = await t.api.post('/api/messages/evolution/send', { contact_id: c, body: 'oi' });
+    expect(r.data.status).toBe('failed');
+    expect(r.data.error).toContain('não existe mais na Evolução'.replace('Evolução', 'Evolution'));
+    expect(t.app.db.get('SELECT status FROM evo_numbers WHERE id = ?', n.id).status).toBe('close');
+  });
+
+  it('reconectar recria a instância sozinho e devolve o QR', async () => {
+    const n = nums[0];
+    expect(gone.has(n.instance)).toBe(true);
+    const before = calls.filter((x) => x.path === '/instance/create').length;
+    const qr = (await t.api.get(`/api/settings/evolution/numbers/${n.id}/qr`)).data;
+    expect(qr).toMatchObject({ status: 'connecting', qr: 'data:image/png;base64,QRDATA' });
+    expect(calls.filter((x) => x.path === '/instance/create').length).toBe(before + 1);
+    expect(gone.has(n.instance)).toBe(false);
+  });
+
+  it('consulta de status com instância sumida não dá erro: marca desconectado', async () => {
+    const n = nums[0];
+    gone.add(n.instance);
+    const r = await t.api.get(`/api/settings/evolution/numbers/${n.id}/status`);
+    expect(r.status).toBe(200);
+    expect(r.data.status).toBe('close');
+    gone.delete(n.instance);
   });
 });

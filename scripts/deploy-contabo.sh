@@ -107,12 +107,18 @@ awk '/^#/ || /^$/ || /^[A-Za-z_][A-Za-z0-9_]*=/' .env > .env.clean && mv .env.cl
 env_set GOHIGH_IMAGE "$IMAGE" # constrói o código do fork em vez de baixar a imagem oficial
 
 PROFILES=(--profile caddy)
-if [ "${FOLEGO_NO_EVOLUTION:-0}" != "1" ]; then
+EVO_URL="$(env_get PGHL_EVOLUTION_URL)"
+if [ "${FOLEGO_NO_EVOLUTION:-0}" = "1" ]; then
+  say "Evolution API: não será instalada (FOLEGO_NO_EVOLUTION=1); o .env fica como está"
+elif [ -n "$EVO_URL" ] && [ "$EVO_URL" != "http://evolution:8080" ]; then
+  # Já existe uma Evolution configurada (outra instalação no servidor ou externa): não sobe uma segunda nem mexe no .env.
+  say "Usando a Evolution API já configurada ($EVO_URL) – nenhuma outra será instalada"
+else
   PROFILES+=(--profile evolution)
   [ -n "$(env_get PGHL_EVOLUTION_KEY)" ] || env_set PGHL_EVOLUTION_KEY "$(rand 48)"
   [ -n "$(env_get EVOLUTION_DB_PASSWORD)" ] || env_set EVOLUTION_DB_PASSWORD "$(rand 32)"
   env_set PGHL_EVOLUTION_URL "http://evolution:8080"
-  env_set PGHL_EVOLUTION_WEBHOOK_BASE "http://gohigh:4700"
+  [ -n "$(env_get PGHL_EVOLUTION_WEBHOOK_BASE)" ] || env_set PGHL_EVOLUTION_WEBHOOK_BASE "http://gohigh:4700"
 fi
 
 # --- 4. build e subida -------------------------------------------------------------------------------------

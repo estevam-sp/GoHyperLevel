@@ -187,6 +187,17 @@ export const evolutionWaModule: Module = {
     const noteError = (nid: string, msg: string | null) => db.run('UPDATE evo_numbers SET last_error = ? WHERE id = ?', msg ? msg.slice(0, 400) : null, nid);
 
     const webhookConfig = (n: EvoNumber) => ({ enabled: true, url: `${hookBase()}/hooks/evolution/${n.id}/${n.secret}`, byEvents: false, base64: false, events: EVENTS });
+    /** A Evolution perdeu a instância (reinício, limpeza automática, apagada à mão): "The \"hl-…\" instance does not exist". */
+    const isGone = (msg: string) => /instance does not exist|instance .*not found/i.test(msg);
+    const GONE_MSG = 'A instância deste número não existe mais na Evolution. Vá em Configurações → Canais e clique em Conectar para ler o QR code de novo.';
+    /** Recria a instância (mesmo nome e webhook) quando ela sumiu; o número precisa ler o QR code outra vez. */
+    const ensureInstance = async (n: EvoNumber) => {
+      try {
+        await evo('POST', '/instance/create', { instanceName: n.instance, qrcode: true, integration: 'WHATSAPP-BAILEYS', rejectCall: false, groupsIgnore: true, readMessages: false, webhook: webhookConfig(n) });
+      } catch (e) {
+        if (!/already in use|j[áa] est[áa] em uso|already exists/i.test((e as Error).message)) throw e;
+      }
+    };
     const stateOf = (r: any): EvoNumber['status'] => {
       const s = String(r?.instance?.state ?? r?.state ?? '').toLowerCase();
       return s === 'open' ? 'open' : s === 'connecting' ? 'connecting' : 'close';
@@ -305,6 +316,11 @@ export const evolutionWaModule: Module = {
         logActivity(app, loc, c.id, 'whatsapp.sent', `WhatsApp enviado (${number.label})${kind ? ` – ${KIND_LABEL[kind]}` : ''}`);
         return { ...msg, status: 'sent', provider_id: keyId };
       } catch (e) {
+        if (isGone((e as Error).message)) {
+          setStatus(number.id, 'close');
+          noteError(number.id, GONE_MSG);
+          return fail(GONE_MSG);
+        }
         noteError(number.id, (e as Error).message);
         return fail((e as Error).message);
       }
@@ -578,13 +594,26 @@ export const evolutionWaModule: Module = {
     /** QR code (ou código de pareamento por telefone) e estado atual. */
     router.get('/api/settings/evolution/numbers/:id/qr', 'location', async (ctx) => {
       const n = need(ctx, ctx.params.id);
-      const state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`).catch(() => ({})));
+      let state: EvoNumber['status'] = 'close';
+      try {
+        state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`));
+      } catch (e) {
+        if (isGone((e as Error).message)) await ensureInstance(n);
+      }
       if (state === 'open') {
         setStatus(n.id, 'open');
         return { status: 'open' };
       }
       const phone = String(ctx.query.get('phone') ?? '').replace(/\D/g, '');
-      const r = await evo<any>('GET', `/instance/connect/${n.instance}${phone ? `?number=${phone}` : ''}`);
+      const connect = () => evo<any>('GET', `/instance/connect/${n.instance}${phone ? `?number=${phone}` : ''}`);
+      let r: any;
+      try {
+        r = await connect();
+      } catch (e) {
+        if (!isGone((e as Error).message)) throw e;
+        await ensureInstance(n);
+        r = await connect();
+      }
       setStatus(n.id, 'connecting');
       const base64 = typeof r?.base64 === 'string' ? (r.base64.startsWith('data:') ? r.base64 : `data:image/png;base64,${r.base64}`) : null;
       return { status: 'connecting', qr: base64, pairing_code: r?.pairingCode ?? null };
@@ -592,7 +621,13 @@ export const evolutionWaModule: Module = {
 
     router.get('/api/settings/evolution/numbers/:id/status', 'location', async (ctx) => {
       const n = need(ctx, ctx.params.id);
-      const state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`));
+      let state: EvoNumber['status'] = 'close';
+      try {
+        state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`));
+      } catch (e) {
+        if (!isGone((e as Error).message)) throw e;
+        noteError(n.id, GONE_MSG);
+      }
       setStatus(n.id, state);
       return numberOut(numberOf(ctx.locationId, n.id)!);
     });
