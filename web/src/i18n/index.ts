@@ -50,7 +50,9 @@ function load(l: Locale, ns: Namespace): Promise<void> {
   const k = slot(l, ns);
   let p = pending.get(k);
   if (!p) {
-    const loader = (CATALOGS as Partial<Record<Locale, Partial<Record<Namespace, () => Promise<{ default: Catalog }>>>>>)[l]?.[ns];
+    const all = CATALOGS as Partial<Record<Locale, Partial<Record<Namespace, () => Promise<{ default: Catalog }>>>>>;
+    // Português: o que ainda não tem catálogo próprio cai no inglês (depois no alemão), nunca direto no alemão.
+    const loader = all[l]?.[ns] ?? (l === 'pt' ? all.en?.[ns] : undefined);
     const done = (c: Catalog) => {
       catalogs.set(k, c);
       Object.assign(tracked, { status: 'fulfilled', value: undefined });

@@ -412,3 +412,13 @@ referral links of the HyperLevel maintainer – always labelled “Partner link�
 (only one click counter per provider is stored). As the operator you decide: replace or turn them off under
 **Agency → Partner links**, set your own with `PGHL_REFERRALS` or turn all of them off with
 `PGHL_REFERRALS_DISABLED=1`. Details: [docs/referrals.md](referrals.md).
+
+## WhatsApp by QR code (Evolution API)
+
+Fork feature, see [evolution-whatsapp.md](evolution-whatsapp.md). Three variables turn it on:
+
+- `PGHL_EVOLUTION_URL` – base URL of your Evolution API v2 (inside the Docker network `http://evolution:8080`).
+- `PGHL_EVOLUTION_KEY` – its `AUTHENTICATION_API_KEY`. It stays on the server and is never sent to the browser.
+- `PGHL_EVOLUTION_WEBHOOK_BASE` – the address through which Evolution reaches HyperLevel (`http://gohigh:4700` in Docker; default `PGHL_BASE_URL`).
+
+The Docker profile `evolution` runs Evolution, Postgres and Redis next to HyperLevel; `scripts/deploy-contabo.sh` sets all of it up on a fresh VPS.

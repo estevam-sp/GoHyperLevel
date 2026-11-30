@@ -56,8 +56,9 @@ export function MessageMedia({ m }: { m: any }) {
       </a>
     );
   }
-  const src = `/api/messages/meta/media/${encodeURIComponent(m.id)}?locationId=${encodeURIComponent(currentLocation())}`;
-  if (broken) return <div className="media-link muted">Datei bei Meta nicht mehr verfügbar</div>;
+  // Fork: mídia de números conectados por QR code (modules/evolution-wa.ts) fica no próprio servidor.
+  const src = `/api/messages/${a.evo ? 'evo-media' : 'meta/media'}/${encodeURIComponent(m.id)}?locationId=${encodeURIComponent(currentLocation())}`;
+  if (broken) return <div className="media-link muted">{a.evo ? 'Mídia indisponível' : 'Datei bei Meta nicht mehr verfügbar'}</div>;
   if (a.kind === 'image' || a.kind === 'sticker') {
     return (
       <a href={src} target="_blank" rel="noreferrer" className="media-wrap">

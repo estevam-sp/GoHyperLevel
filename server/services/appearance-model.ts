@@ -9,6 +9,7 @@
 
 export const THEME_IDS = [
   'gohigh',
+  'folego',
   'nordlicht',
   'graphit',
   'sand',

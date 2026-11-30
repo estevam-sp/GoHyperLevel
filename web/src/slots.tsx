@@ -6,6 +6,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
  *
  *   <Slot name="call.panel" contactId={…} listId={…} />   – browser phone and power dialer (call scripts)
  *   <Slot name="inbox.message" message={…} onChanged={…} /> – under a message in Konversationen (social comments: reply, hide, AI)
+ *   <Slot name="composer.extra" contact={…} onSent={…} /> – under the composer in Konversationen (WhatsApp by QR code: media and scheduled messages)
  *   <Slot name="channels.meta" />                         – Einstellungen → Kanäle (several pages, social comment sources)
  *   <Slot name="reviews.panel" />                         – Bewertungen (reviews from other platforms)
  *   <Slot name="voiceai.panel" />                         – KI-Telefonagent settings (outbound AI calls)
@@ -28,6 +29,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 export interface SlotProps {
   'call.panel': { contactId?: string; listId?: string };
   'inbox.message': { message: any; onChanged: () => void };
+  'composer.extra': { contact: any; onSent: () => void };
   'channels.meta': Record<never, never>;
   'reviews.panel': Record<never, never>;
   'voiceai.panel': Record<never, never>;
@@ -51,7 +53,8 @@ export interface SlotProps {
 const FILLS: { [K in keyof SlotProps]: ComponentType<SlotProps[K]>[] } = {
   'call.panel': [lazy(() => import('./pages/CallScripts').then((m) => ({ default: m.CallScriptPanel })))],
   'inbox.message': [lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.CommentActions })))],
-  'channels.meta': [lazy(() => import('./pages/MetaPages').then((m) => ({ default: m.MetaPagesCard }))), lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.SocialCommentsSettings })))],
+  'composer.extra': [lazy(() => import('./pages/EvolutionComposer').then((m) => ({ default: m.EvolutionComposerExtra })))],
+  'channels.meta': [lazy(() => import('./pages/EvolutionNumbers').then((m) => ({ default: m.EvolutionNumbersCard }))), lazy(() => import('./pages/MetaPages').then((m) => ({ default: m.MetaPagesCard }))), lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.SocialCommentsSettings })))],
   'reviews.panel': [lazy(() => import('./pages/ReviewSources').then((m) => ({ default: m.ReviewSourcesPanel }))), lazy(() => import('./pages/VideoTestimonials').then((m) => ({ default: m.VideoTestimonialsPanel }))), lazy(() => import('./pages/ReviewBulk').then((m) => ({ default: m.ReviewBulkCard })))],
   'voiceai.panel': [lazy(() => import('./pages/VoiceOutbound').then((m) => ({ default: m.VoiceOutboundPanel })))],
   'telephony.settings': [lazy(() => import('./pages/CallerIds').then((m) => ({ default: m.CallerIdsCard })))],

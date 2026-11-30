@@ -26,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+/** Idiomas com tradução parcial: namespaces sem catálogo próprio ficam fora das regras `missing` (veja --todo pt). */
+const PARTIAL_LOCALES = new Set(['pt']);
 const WEB = 'web/src';
 const I18N = 'web/src/i18n';
 
@@ -289,11 +291,14 @@ export function checkTranslations(root = repoRoot, { todo = false } = {}) {
     for (const l of targets) {
       const own = catalogs[l][ns];
       const core = catalogs[l].core;
+      // Idiomas em andamento (pt): um namespace sem catálogo próprio ainda cai no inglês – só aparece em --todo, não falha a checagem.
+      const partial = PARTIAL_LOCALES.has(l) && !reg.catalogs[l]?.[ns];
+      if (partial && !todo) continue;
       const seen = new Set();
       for (const c of perNs[ns].calls) {
         if (seen.has(c.key)) continue;
         seen.add(c.key);
-        if (!own?.has(c.key) && !core?.has(c.key)) add(meta.complete ? 'missing' : 'todo', c.file, c.line, c.key, { locale: l, namespace: ns });
+        if (!own?.has(c.key) && !core?.has(c.key)) add(meta.complete && !partial ? 'missing' : 'todo', c.file, c.line, c.key, { locale: l, namespace: ns });
       }
     }
   }

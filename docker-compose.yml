@@ -125,6 +125,9 @@ services:
       - "${NANGO_BIND:-127.0.0.1}:3009:3009"
 
   nango-db:
+  evolution-instances:
+  evolution-db:
+  evolution-redis:
     image: postgres:16-alpine
     profiles: [nango]
     restart: unless-stopped
@@ -141,6 +144,62 @@ services:
     profiles: [nango]
     restart: unless-stopped
 
+  # WhatsApp por QR code (fork da agência): Evolution API v2 ao lado do HyperLevel, na mesma rede do Docker.
+  #   docker compose --profile caddy --profile evolution up -d
+  # No .env: PGHL_EVOLUTION_URL=http://evolution:8080, PGHL_EVOLUTION_KEY=<chave longa>, EVOLUTION_DB_PASSWORD=<senha>,
+  # PGHL_EVOLUTION_WEBHOOK_BASE=http://gohigh:4700. Depois: Configurações → Canais → WhatsApp por QR code.
+  # A porta fica só no loopback; não exponha a Evolution na internet (a apikey dá controle total dos números).
+  evolution:
+    image: ${EVOLUTION_IMAGE:-evoapicloud/evolution-api:v2.3.8}
+    profiles: [evolution]
+    restart: unless-stopped
+    depends_on: [evolution-db, evolution-redis]
+    environment:
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://evolution:8080}
+      AUTHENTICATION_API_KEY: ${PGHL_EVOLUTION_KEY:?defina PGHL_EVOLUTION_KEY no .env}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:?defina EVOLUTION_DB_PASSWORD no .env}@evolution-db:5432/evolution
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://evolution-redis:6379/6
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      WEBHOOK_GLOBAL_ENABLED: "false"
+      DEL_INSTANCE: "false"
+      LANGUAGE: pt-BR
+    volumes:
+      - evolution-instances:/evolution/instances
+    ports:
+      - "127.0.0.1:${EVOLUTION_PORT:-8080}:8080"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  evolution-db:
+    image: postgres:16-alpine
+    profiles: [evolution]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: evolution
+      POSTGRES_DB: evolution
+      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:-}
+    volumes:
+      - evolution-db:/var/lib/postgresql/data
+
+  evolution-redis:
+    image: redis:7-alpine
+    profiles: [evolution]
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - evolution-redis:/data
+
 volumes:
   gohigh-data:
   caddy-data:
@@ -149,3 +208,6 @@ volumes:
   openshorts-uploads:
   openshorts-models:
   nango-db:
+  evolution-instances:
+  evolution-db:
+  evolution-redis:

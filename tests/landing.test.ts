@@ -521,7 +521,7 @@ describe('landing page (PGHL_LANDING=1)', () => {
       expect(body).toContain('label%3A%22good+first+issue%22');
       expect(body).toContain(`· ${a.builtWith}</span>`);
       // live numbers: themes and icon packs from the appearance model, workflow counts like the catalogue
-      expect(body).toContain(lang === 'de' ? '19 Themes' : '19 themes');
+      expect(body).toContain(lang === 'de' ? '20 Themes' : '20 themes');
       expect(body).toContain(lang === 'de' ? '6 Icon-Pakete' : '6 icon packs');
     }
     const cat = (await t.api.get('/api/workflow-catalog')).data;

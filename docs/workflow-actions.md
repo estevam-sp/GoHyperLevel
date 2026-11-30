@@ -616,6 +616,7 @@ that has no `sample` is run with empty settings, so give it one. What a step act
 | Interne Notiz an Konversation | `inbox_note` |  |
 | Nachricht mit Buttons senden (Instagram/Messenger/WhatsApp) | `meta_buttons_send` |  |
 | KI-Anruf starten (Voice AI) | `voice_ai_call` |  |
+| WhatsApp: enviar foto/vídeo/arquivo (QR code) | `whatsapp_media` |  |
 
 ### Zahlung & Verträge
 

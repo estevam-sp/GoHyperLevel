@@ -46,6 +46,7 @@ const preset = (id: string, name: string, blurb: string, s: Partial<StyleInput>)
 
 /** One click sets every style key (colours, density and font size stay as they are). */
 export const LOOK_PRESETS: LookPreset[] = [
+  preset('folego', 'Fôlego', 'Moderno e leve: cartões macios, barra lateral flutuante, cabeçalho aberto e fundo em degradê suave.', { surface: 'soft', typeface: 'modern', side_style: 'floating', header: 'clear', backdrop: 'gradient' }),
   preset('standard', 'Standard', 'Das gewohnte HyperLevel: Rahmen, klare Flächen, Systemschrift.', {}),
   preset('minimal', 'Minimal', 'Flach und nahtlos – nichts lenkt vom Inhalt ab.', { surface: 'flat', typeface: 'modern', side_style: 'blend', header: 'clear' }),
   preset('classic', 'Klassisch', 'Rahmen und zarte Schatten wie ein Desktop-Programm.', { surface: 'classic', typeface: 'humanist' }),

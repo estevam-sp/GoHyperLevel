@@ -33,7 +33,7 @@ function Progress({ value, label }: { value: number; label?: string }) {
 function useTourText() {
   const locale = useLocale();
   const brand = useSession().branding.name || 'HyperLevel';
-  return (s: string) => tourText(s, locale).replace(/\{brand\}/g, brand);
+  return (s: string) => tourText(s, locale === 'de' ? 'de' : 'en').replace(/\{brand\}/g, brand);
 }
 
 function TourCard({ tour, p }: { tour: Tour; p?: TourProgress }) {

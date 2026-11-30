@@ -80,6 +80,7 @@ import { checkoutLawModule } from './checkout-law.js';
 import { systemHealthModule } from './system-health.js';
 import { perfIndexesModule } from './perf-indexes.js';
 import { metaChannelsModule } from './meta-channels.js';
+import { evolutionWaModule } from './evolution-wa.js';
 import { mailSyncModule } from './mail-sync.js';
 import { ghlImportModule } from './ghl-import.js';
 import { paymentsModule } from './payments.js';
@@ -407,6 +408,7 @@ export const MODULES: Module[] = [
   emailImportModule,
   aiAssistantModule,
   metaChannelsModule,
+  evolutionWaModule,
   stripeModule,
   pushModule,
   telephonyModule,

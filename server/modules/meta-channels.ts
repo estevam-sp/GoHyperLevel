@@ -443,6 +443,8 @@ export const metaChannelsModule: Module = {
 
     // --- window, templates, sending ------------------------------------------------------
     const windowState = (loc: string, contactId: string, ch: MetaChannel) => {
+      // Fork: número conectado por QR code (modules/evolution-wa.ts) não tem janela de 24 h.
+      if (ch === 'whatsapp' && app.services.waAlways?.(loc)) return { open: true, last_inbound_at: null, ends_at: null };
       const at = db.get<{ at: string | null }>(`SELECT MAX(created_at) AS at FROM messages WHERE location_id = ? AND contact_id = ? AND channel = ? AND direction = 'in'`, loc, contactId, ch)?.at ?? null;
       const ends = at ? new Date(at).getTime() + WINDOW_MS : 0;
       return { open: ends > Date.now(), last_inbound_at: at, ends_at: ends ? new Date(ends).toISOString() : null };
@@ -483,6 +485,11 @@ export const metaChannelsModule: Module = {
     const sendMeta = async (loc: string, input: MetaSendInput) => {
       const ch = input.channel;
       if (!META_CHANNELS.includes(ch)) throw bad('Unbekannter Kanal');
+      // Fork: texto livre de WhatsApp por um número conectado via Evolution API (modules/evolution-wa.ts); undefined = segue pela Meta.
+      if (ch === 'whatsapp') {
+        const alt = await app.services.waOverride?.(loc, input);
+        if (alt) return alt;
+      }
       const label = CHANNEL_LABEL[ch];
       const a = account(loc);
       if (!a || !configured(a, ch)) throw bad(`${label} ist nicht eingerichtet (Einstellungen → Kanäle)`);
@@ -624,6 +631,11 @@ export const metaChannelsModule: Module = {
       const a = account(ctx.locationId);
       const channels: Record<string, any> = {};
       for (const ch of META_CHANNELS) {
+        const viaEvolution = ch === 'whatsapp' ? app.services.waStatus?.(ctx.locationId, c) : undefined;
+        if (viaEvolution) {
+          channels[ch] = viaEvolution;
+          continue;
+        }
         if (!configured(a, ch)) {
           channels[ch] = { configured: false };
           continue;

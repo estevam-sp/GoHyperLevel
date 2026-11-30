@@ -23,6 +23,7 @@ export type Catalog = Record<string, string | PluralForms>;
 export const LOCALES = {
   de: { name: 'Deutsch', intl: 'de-DE' },
   en: { name: 'English', intl: 'en-GB' },
+  pt: { name: 'Português (Brasil)', intl: 'pt-BR' },
 } as const;
 export type Locale = keyof typeof LOCALES;
 export const SOURCE_LOCALE = 'de' satisfies Locale;
@@ -241,5 +242,34 @@ export const CATALOGS: { [L in Exclude<Locale, typeof SOURCE_LOCALE>]: Partial<R
     onboarding: () => import('./en/onboarding'),
     academy: () => import('./en/academy'),
     agent: () => import('./en/agent'),
+  },
+  // Português (Brasil): namespaces com arquivo em ./pt usam a tradução própria; os demais caem no catálogo em inglês
+  // (e depois no alemão) até serem traduzidos. Para traduzir um: crie web/src/i18n/pt/<ns>.ts e troque a linha abaixo.
+  pt: {
+    core: () => import('./pt/core'),
+    errors: () => import('./pt/errors'),
+    shell: () => import('./pt/shell'),
+    login: () => import('./pt/login'),
+    dashboard: () => import('./pt/dashboard'),
+    contacts: () => import('./pt/contacts'),
+    deals: () => import('./pt/deals'),
+    inbox: () => import('./pt/inbox'),
+    calendar: () => import('./pt/calendar'),
+    settings: () => import('./pt/settings'),
+    invoices: () => import('./pt/invoices'),
+    projectfiles: () => import('./pt/projectfiles'),
+    formmap: () => import('./pt/formmap'),
+    notes: () => import('./pt/notes'),
+    tags: () => import('./pt/tags'),
+    spam: () => import('./pt/spam'),
+    portalfiles: () => import('./pt/portalfiles'),
+    smartlists: () => import('./pt/smartlists'),
+    lists: () => import('./pt/lists'),
+    presence: () => import('./pt/presence'),
+    onboarding: () => import('./pt/onboarding'),
+    calview: () => import('./pt/calview'),
+    simple: () => import('./pt/simple'),
+    wfcanvas: () => import('./pt/wfcanvas'),
+    workflows: () => import('./pt/workflows'),
   },
 };

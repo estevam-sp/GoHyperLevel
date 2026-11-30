@@ -85,6 +85,7 @@ export default {
   'Dieses Bild kann der Browser nicht lesen – bitte JPG, PNG oder WebP.': 'Your browser cannot read this picture – please use JPG, PNG or WebP.',
 
   // presets
+  'Moderno e leve: cartões macios, barra lateral flutuante, cabeçalho aberto e fundo em degradê suave.': 'Modern and light: soft cards, floating sidebar, open header and a gentle gradient background.',
   'Das gewohnte HyperLevel: Rahmen, klare Flächen, Systemschrift.': 'The familiar HyperLevel: borders, clear surfaces, system font.',
   Minimal: 'Minimal',
   'Flach und nahtlos – nichts lenkt vom Inhalt ab.': 'Flat and seamless – nothing distracts from the content.',

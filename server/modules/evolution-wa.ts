@@ -1,0 +1,627 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Module } from '../core/app.js';
+import { parseJson } from '../core/db.js';
+import { HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
+import { id, normalizePhone, now, token } from '../core/util.js';
+import { getContact, logActivity, upsertContact, type Contact } from '../services/contacts.js';
+import { getOrCreateConversation } from '../services/messaging.js';
+import { inboundGate } from '../services/inbound-gate.js';
+import { sameSecret, waRecipient, type MetaChannel } from '../services/meta.js';
+import { render } from '../core/template.js';
+import { registerActions } from '../services/wfx-kit.js';
+
+/**
+ * WhatsApp por QR code via Evolution API v2 (instalação própria, Baileys – não oficial).
+ *
+ * - A Evolution é da agência: URL e apikey ficam no ambiente (PGHL_EVOLUTION_URL, PGHL_EVOLUTION_KEY), nunca no navegador.
+ * - Cada subconta tem de 1 a 6 números ("evo_numbers"); cada número é uma instância da Evolution (hl-<id>).
+ * - Mensagens entram como canal `whatsapp` (mesmo ícone, filtros, workflows e MCP do WhatsApp oficial), com a origem
+ *   "WhatsApp · <rótulo do número>". A resposta sai pelo número com o qual o contato falou por último.
+ * - Se a subconta tem algum número conectado, o envio de texto livre passa por aqui (sem janela de 24 h, sem templates);
+ *   templates da Meta continuam indo pelo módulo oficial. Ganchos em meta-channels.ts: waOverride, waStatus, waAlways.
+ * - Testes trocam a rede por app.services.evoFetch.
+ *
+ * Aviso: o protocolo não oficial pode levar a banimento de número. Evite disparo em massa e aqueça números novos.
+ */
+
+const MAX_NUMBERS = 6;
+const MEDIA_MAX = 16 * 1024 * 1024; // limite do WhatsApp para vídeo/documento
+const BODY_LIMIT = Math.ceil(MEDIA_MAX * 1.4) + 64 * 1024; // base64 + JSON
+const MEDIA_MIME = /^(image\/(png|jpeg|gif|webp)|video\/(mp4|quicktime|3gpp|webm)|audio\/(mpeg|ogg|mp4|aac|wav|x-m4a|webm|amr)|application\/(pdf|msword|vnd\.ms-excel|vnd\.ms-powerpoint|zip|vnd\.openxmlformats-officedocument\.[\w.+-]+)|text\/(plain|csv))$/;
+const EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/3gpp': '.3gp', 'video/webm': '.webm', 'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/aac': '.aac', 'audio/wav': '.wav', 'audio/x-m4a': '.m4a', 'audio/webm': '.webm', 'audio/amr': '.amr', 'application/pdf': '.pdf', 'text/plain': '.txt', 'text/csv': '.csv' };
+export type MediaKind = 'image' | 'video' | 'audio' | 'document';
+export const kindOfMime = (mime: string): MediaKind => (mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document');
+const KIND_LABEL: Record<MediaKind, string> = { image: '📷 Imagem', video: '🎬 Vídeo', audio: '🎤 Áudio', document: '📎 Documento' };
+const TEXT_MAX = 4000;
+const EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'MESSAGES_UPSERT', 'MESSAGES_UPDATE'];
+const preview = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 140);
+
+interface EvoNumber {
+  id: string;
+  location_id: string;
+  label: string;
+  instance: string;
+  secret: string;
+  phone: string;
+  status: 'new' | 'connecting' | 'open' | 'close';
+  last_error: string | null;
+  last_webhook_at: string | null;
+  created_at: string;
+}
+
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** Corpo de texto de uma mensagem do Baileys; mídia vira um rótulo legível. */
+export function messageText(message: any): string {
+  const m = message ?? {};
+  const text = m.conversation ?? m.extendedTextMessage?.text ?? m.imageMessage?.caption ?? m.videoMessage?.caption ?? m.documentMessage?.caption ?? m.buttonsResponseMessage?.selectedDisplayText ?? m.listResponseMessage?.title ?? '';
+  if (text) return String(text);
+  if (m.imageMessage) return '📷 Imagem';
+  if (m.videoMessage) return '🎬 Vídeo';
+  if (m.audioMessage) return '🎤 Áudio';
+  if (m.documentMessage) return `📎 Documento${m.documentMessage.fileName ? `: ${m.documentMessage.fileName}` : ''}`;
+  if (m.stickerMessage) return '🙂 Figurinha';
+  if (m.locationMessage) return '📍 Localização';
+  if (m.contactMessage || m.contactsArrayMessage) return '👤 Contato';
+  return '';
+}
+
+/** Número (só dígitos) de um JID; `@lid` só vale com o número real em `senderPn`/`remoteJidAlt`. */
+export function jidNumber(key: any): string {
+  const jid = String(key?.remoteJid ?? '');
+  if (jid.endsWith('@s.whatsapp.net')) return jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+  const alt = String(key?.senderPn ?? key?.remoteJidAlt ?? key?.participantPn ?? '');
+  if (alt.endsWith('@s.whatsapp.net')) return alt.split('@')[0].split(':')[0].replace(/\D/g, '');
+  return '';
+}
+
+/** Mídia de uma mensagem do Baileys (o arquivo em si vem de /chat/getBase64FromMediaMessage). */
+export function mediaOf(message: any): { kind: MediaKind; mime: string; name: string } | undefined {
+  const m = message ?? {};
+  const pick = (node: any, kind: MediaKind) => (node ? { kind, mime: String(node.mimetype ?? '').split(';')[0], name: String(node.fileName ?? '') } : undefined);
+  return pick(m.imageMessage, 'image') ?? pick(m.videoMessage, 'video') ?? pick(m.audioMessage, 'audio') ?? pick(m.documentMessage, 'document') ?? pick(m.documentWithCaptionMessage?.message?.documentMessage, 'document');
+}
+
+const STATUS_RANK: Record<string, number> = { queued: 0, sent: 1, delivered: 2, read: 3 };
+/** Status da Evolution (ack do WhatsApp) → status da mensagem. */
+export function mapAck(s: unknown): 'sent' | 'delivered' | 'read' | 'failed' | undefined {
+  const v = String(s ?? '').toUpperCase();
+  if (v === 'SERVER_ACK' || v === 'SENT') return 'sent';
+  if (v === 'DELIVERY_ACK' || v === 'DELIVERED') return 'delivered';
+  if (v === 'READ' || v === 'PLAYED') return 'read';
+  if (v === 'ERROR' || v === 'FAILED') return 'failed';
+  return undefined;
+}
+
+export const evolutionWaModule: Module = {
+  name: 'evolution-wa',
+  migrations: [
+    [
+      '001-init',
+      `
+      CREATE TABLE evo_numbers (
+        id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        label TEXT NOT NULL DEFAULT '', instance TEXT NOT NULL UNIQUE, secret TEXT NOT NULL,
+        phone TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new',
+        last_error TEXT, last_webhook_at TEXT, created_at TEXT NOT NULL
+      );
+      CREATE INDEX evo_numbers_loc ON evo_numbers(location_id, created_at);
+      CREATE TABLE evo_contacts (
+        location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+        number_id TEXT NOT NULL REFERENCES evo_numbers(id) ON DELETE CASCADE,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (location_id, contact_id)
+      );
+      `,
+    ],
+    [
+      // Mídia: arquivos das mensagens, biblioteca de mídia da subconta e mensagens agendadas.
+      '002-media',
+      `
+      CREATE TABLE evo_media (
+        message_id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        file TEXT NOT NULL, mime TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+      );
+      CREATE TABLE evo_library (
+        id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        label TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', file TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX evo_library_label ON evo_library(location_id, label COLLATE NOCASE);
+      CREATE TABLE evo_scheduled (
+        id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, user_id TEXT,
+        body TEXT NOT NULL DEFAULT '', file TEXT, mime TEXT, name TEXT, number_id TEXT,
+        send_at TEXT NOT NULL, cancel_on_reply INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'pending', error TEXT, created_at TEXT NOT NULL, sent_at TEXT
+      );
+      CREATE INDEX evo_scheduled_due ON evo_scheduled(status, send_at);
+      CREATE INDEX evo_scheduled_contact ON evo_scheduled(location_id, contact_id, status);
+      `,
+    ],
+  ],
+  register(app) {
+    const { db, router } = app;
+    const fetcher = (): FetchLike => app.services.evoFetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
+    const baseUrl = () => String(process.env.PGHL_EVOLUTION_URL ?? '').replace(/\/+$/, '');
+    const apiKey = () => String(process.env.PGHL_EVOLUTION_KEY ?? '');
+    const enabled = () => !!baseUrl() && !!apiKey();
+    /** Endereço pelo qual a Evolution alcança o HyperLevel (na rede do Docker: http://gohigh:4700). */
+    const hookBase = () => String(process.env.PGHL_EVOLUTION_WEBHOOK_BASE ?? '').replace(/\/+$/, '') || app.baseUrl();
+
+    /** Chamada à Evolution; erros viram 502 legíveis. */
+    const evo = async <T = any>(method: string, path: string, body?: unknown, timeoutMs = 20_000): Promise<T> => {
+      if (!enabled()) throw bad('Evolution API não configurada no servidor (PGHL_EVOLUTION_URL e PGHL_EVOLUTION_KEY)');
+      let res: Response;
+      try {
+        res = await fetcher()(`${baseUrl()}${path}`, {
+          method,
+          headers: { apikey: apiKey(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (e) {
+        throw new HttpError(502, `Evolution API inacessível: ${(e as Error).message}`);
+      }
+      const raw = await res.text();
+      let data: any;
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        data = { raw: raw.slice(0, 300) };
+      }
+      if (!res.ok) {
+        const m = data?.response?.message ?? data?.message ?? data?.error ?? raw.slice(0, 200);
+        throw new HttpError(502, `Evolution API: ${Array.isArray(m) ? m.join(', ') : typeof m === 'string' ? m : JSON.stringify(m)}`.slice(0, 300));
+      }
+      return data as T;
+    };
+
+    // --- números -------------------------------------------------------------------------
+    const numbersOf = (loc: string) => db.all<EvoNumber>('SELECT * FROM evo_numbers WHERE location_id = ? ORDER BY created_at, rowid', loc);
+    const numberOf = (loc: string, nid: string) => db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE location_id = ? AND id = ?', loc, nid);
+    const connected = (loc: string) => numbersOf(loc).filter((n) => n.status === 'open');
+    const numberOut = (n: EvoNumber) => ({ id: n.id, label: n.label, phone: n.phone, status: n.status, last_error: n.last_error, last_webhook_at: n.last_webhook_at });
+    const setStatus = (nid: string, status: EvoNumber['status'], phone?: string) => db.run('UPDATE evo_numbers SET status = ?, phone = COALESCE(NULLIF(?, \'\'), phone), last_error = CASE WHEN ? = \'open\' THEN NULL ELSE last_error END WHERE id = ?', status, phone ?? '', status, nid);
+    const noteError = (nid: string, msg: string | null) => db.run('UPDATE evo_numbers SET last_error = ? WHERE id = ?', msg ? msg.slice(0, 400) : null, nid);
+
+    const webhookConfig = (n: EvoNumber) => ({ enabled: true, url: `${hookBase()}/hooks/evolution/${n.id}/${n.secret}`, byEvents: false, base64: false, events: EVENTS });
+    const stateOf = (r: any): EvoNumber['status'] => {
+      const s = String(r?.instance?.state ?? r?.state ?? '').toLowerCase();
+      return s === 'open' ? 'open' : s === 'connecting' ? 'connecting' : 'close';
+    };
+
+    // --- ganchos para meta-channels.ts ---------------------------------------------------
+    /** Subconta com número conectado: o WhatsApp não tem janela de 24 h. */
+    app.services.waAlways = (loc: string) => enabled() && connected(loc).length > 0;
+    app.services.waStatus = (loc: string, c: Contact) => {
+      if (!enabled()) return undefined;
+      const list = connected(loc);
+      if (!list.length) return undefined;
+      const to = waRecipient(c.phone);
+      const pick = pickNumber(loc, c.id, list);
+      return {
+        configured: true,
+        evolution: true,
+        reachable: !!to,
+        reason: to ? undefined : 'Contato sem número de telefone válido',
+        via: list.length > 1 ? pick.label : undefined,
+        window: { open: true, last_inbound_at: null, ends_at: null },
+        templates: false,
+        limit: TEXT_MAX,
+      };
+    };
+    const pickNumber = (loc: string, contactId: string, list: EvoNumber[], wanted?: string): EvoNumber => {
+      if (wanted) {
+        const w = list.find((n) => n.id === wanted);
+        if (w) return w;
+      }
+      const last = db.get<{ number_id: string }>('SELECT number_id FROM evo_contacts WHERE location_id = ? AND contact_id = ?', loc, contactId);
+      return list.find((n) => n.id === last?.number_id) ?? list[0];
+    };
+
+    // --- armazenamento de mídia ---------------------------------------------------------------
+    const mediaDir = () => join(app.config.dataDir, 'evo-media');
+    const saveFile = (buf: Buffer, mime: string): string => {
+      mkdirSync(mediaDir(), { recursive: true });
+      const file = `${id(24)}${EXT[mime] ?? '.bin'}`;
+      writeFileSync(join(mediaDir(), file), buf);
+      return file;
+    };
+    const readStored = (file: string): Buffer => {
+      if (!/^[\w.-]+$/.test(file)) throw notFound();
+      const path = join(mediaDir(), file);
+      if (!existsSync(path)) throw notFound('Arquivo de mídia não encontrado');
+      return readFileSync(path);
+    };
+    /** `data:mime;base64,…` do navegador → bytes, com tipo permitido e tamanho dentro do limite do WhatsApp. */
+    const parseData = (dataUrl: unknown, nameIn: unknown): { buf: Buffer; mime: string; name: string } => {
+      const m = String(dataUrl ?? '').match(/^data:([\w/+.;=-]+?);base64,(.+)$/s);
+      if (!m) throw bad('Envie o arquivo como data:-URL base64');
+      const mime = m[1].split(';')[0].toLowerCase();
+      if (!MEDIA_MIME.test(mime)) throw bad('Tipo de arquivo não aceito (use imagem, vídeo, áudio, PDF ou documento do Office)');
+      const buf = Buffer.from(m[2], 'base64');
+      if (!buf.length) throw bad('Arquivo vazio');
+      if (buf.length > MEDIA_MAX) throw bad(`Arquivo maior que ${MEDIA_MAX / 1024 / 1024} MB (limite do WhatsApp)`);
+      return { buf, mime, name: String(nameIn ?? '').replace(/[\\/\0]/g, '').slice(0, 120) || `arquivo${EXT[mime] ?? ''}` };
+    };
+    app.services.bodyLimits = [
+      ...(app.services.bodyLimits ?? []),
+      { match: (m: string, p: string) => m === 'POST' && (p === '/api/messages/evolution/send' || p === '/api/settings/evolution/library'), bytes: BODY_LIMIT },
+    ];
+
+    // --- envio (texto ou mídia) pelo número conectado ---------------------------------------
+    interface Outgoing {
+      contactId: string;
+      body?: string;
+      media?: { file: string; mime: string; name: string };
+      userId?: string;
+      source?: string;
+      ignoreDnd?: boolean;
+      numberId?: string;
+    }
+    const deliver = async (loc: string, input: Outgoing) => {
+      const list = connected(loc);
+      if (!list.length) throw bad('Nenhum número de WhatsApp conectado nesta subconta (Configurações → Canais)');
+      const c = getContact(app, loc, input.contactId);
+      if (!c) throw notFound('Contato não encontrado');
+      const to = waRecipient(c.phone);
+      if (!to) throw bad('Contato sem número de telefone válido');
+      const text = String(input.body ?? '').trim();
+      if (!input.media && !text) throw bad('Mensagem vazia');
+      if (text.length > TEXT_MAX) throw bad(`Mensagem longa demais: ${text.length} de no máximo ${TEXT_MAX} caracteres`);
+      const number = pickNumber(loc, c.id, list, input.numberId);
+      const kind = input.media ? kindOfMime(input.media.mime) : undefined;
+      const body = text || (kind ? KIND_LABEL[kind] : '');
+      const conversationId = getOrCreateConversation(app, loc, c.id);
+      const source = `${input.source ?? 'manual'} · ${number.label}`;
+      const msg: Record<string, any> = { id: id(), location_id: loc, conversation_id: conversationId, contact_id: c.id, channel: 'whatsapp', direction: 'out', subject: '', body, status: 'queued', error: '', source, user_id: input.userId ?? null, created_at: now() };
+      if (input.media) msg.meta_media = JSON.stringify({ kind, filename: input.media.name, evo: true });
+      db.insert('messages', msg);
+      if (input.media) db.insert('evo_media', { message_id: msg.id, location_id: loc, file: input.media.file, mime: input.media.mime, name: input.media.name, size: 0, created_at: now() });
+      db.run('UPDATE conversations SET last_message_at = ?, last_message = ? WHERE id = ?', msg.created_at, preview(body), conversationId);
+      const fail = (error: string) => {
+        db.run(`UPDATE messages SET status = 'failed', error = ? WHERE id = ?`, error, msg.id);
+        return { ...msg, status: 'failed', error };
+      };
+      if (c.dnd && !input.ignoreDnd) return fail('Contato está com “Não perturbe” ativo');
+      const channelDnd: string | undefined = input.ignoreDnd ? undefined : app.services.channelDnd?.(loc, c.id, 'whatsapp');
+      if (channelDnd) return fail(channelDnd);
+      const consent: { blocked?: string } | undefined = app.services.consentGate?.({ locationId: loc, contact: c, channel: 'whatsapp', purpose: undefined, bulk: false, ignoreDnd: !!input.ignoreDnd, messageId: msg.id, source: input.source });
+      if (consent?.blocked) return fail(consent.blocked);
+      try {
+        let r: any;
+        if (input.media) {
+          const b64 = readStored(input.media.file).toString('base64');
+          r =
+            kind === 'audio'
+              ? await evo<any>('POST', `/message/sendWhatsAppAudio/${number.instance}`, { number: to, audio: b64 }, 60_000)
+              : await evo<any>('POST', `/message/sendMedia/${number.instance}`, { number: to, mediatype: kind, mimetype: input.media.mime, caption: text, media: b64, fileName: input.media.name }, 120_000);
+        } else r = await evo<any>('POST', `/message/sendText/${number.instance}`, { number: to, text });
+        const keyId = String(r?.key?.id ?? '') || null;
+        db.run(`UPDATE messages SET status = CASE WHEN status = 'queued' THEN 'sent' ELSE status END, provider_id = ?, external_id = ? WHERE id = ?`, keyId, keyId ? `evo:${number.id}:${keyId}` : null, msg.id);
+        db.run('INSERT INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(location_id, contact_id) DO UPDATE SET number_id = excluded.number_id, updated_at = excluded.updated_at', loc, c.id, number.id, now());
+        logActivity(app, loc, c.id, 'whatsapp.sent', `WhatsApp enviado (${number.label})${kind ? ` – ${KIND_LABEL[kind]}` : ''}`);
+        return { ...msg, status: 'sent', provider_id: keyId };
+      } catch (e) {
+        noteError(number.id, (e as Error).message);
+        return fail((e as Error).message);
+      }
+    };
+
+    /** Texto livre de WhatsApp (compositor, API, MCP, workflow): undefined quando não é para a Evolution (template, sem número). */
+    app.services.waOverride = async (loc: string, input: { contactId: string; channel: MetaChannel; body?: string; template?: unknown; userId?: string; source?: string; ignoreDnd?: boolean; numberId?: string }) => {
+      if (input.channel !== 'whatsapp' || input.template || !enabled() || !connected(loc).length) return undefined;
+      return deliver(loc, input);
+    };
+
+    // --- biblioteca de mídia (fotos e vídeos prontos para o follow-up) ------------------------
+    const libraryOf = (loc: string) => db.all('SELECT * FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', loc);
+    const libOut = (r: any) => ({ id: r.id, label: r.label, name: r.name, mime: r.mime, kind: kindOfMime(r.mime), size: r.size, created_at: r.created_at });
+    const libraryByLabel = (loc: string, label: string) => db.get('SELECT * FROM evo_library WHERE location_id = ? AND label = ? COLLATE NOCASE', loc, label.trim());
+    const addToLibrary = (loc: string, label: string, up: { buf: Buffer; mime: string; name: string }) => {
+      if (libraryByLabel(loc, label)) throw bad(`Já existe uma mídia chamada “${label}” na biblioteca`);
+      const row = { id: id(), location_id: loc, label, name: up.name, file: saveFile(up.buf, up.mime), mime: up.mime, size: up.buf.length, created_at: now() };
+      db.insert('evo_library', row);
+      return row;
+    };
+    router.get('/api/settings/evolution/library', 'location', (ctx) => libraryOf(ctx.locationId).map(libOut));
+    router.post('/api/settings/evolution/library', 'location', (ctx) => {
+      const label = str(ctx.body.label, 'Nome da mídia', { required: true, max: 60 });
+      return libOut(addToLibrary(ctx.locationId, label, parseData(ctx.body.data, ctx.body.name)));
+    });
+    router.delete('/api/settings/evolution/library/:id', 'location', (ctx) => {
+      const r = db.get('SELECT id FROM evo_library WHERE location_id = ? AND id = ?', ctx.locationId, ctx.params.id);
+      if (!r) throw notFound('Mídia não encontrada');
+      db.run('DELETE FROM evo_library WHERE id = ?', r.id);
+      return { ok: true };
+    });
+    const serve = (row: { file: string; mime: string; name: string }) => ({
+      __raw: true as const,
+      status: 200,
+      headers: { 'content-type': MEDIA_MIME.test(row.mime) ? row.mime : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600', 'content-disposition': `inline; filename="${row.name.replace(/[^\w.-]+/g, '_') || 'arquivo'}"` },
+      body: readStored(row.file),
+    });
+    router.get('/api/settings/evolution/library/:id/file', 'location', (ctx) => {
+      const r = db.get('SELECT * FROM evo_library WHERE location_id = ? AND id = ?', ctx.locationId, ctx.params.id);
+      if (!r) throw notFound('Mídia não encontrada');
+      return serve(r as any);
+    });
+    /** Arquivo de uma mensagem (recebida ou enviada) – a conversa mostra imagem, vídeo, áudio ou link. */
+    router.get('/api/messages/evo-media/:id', 'location', (ctx) => {
+      const r = db.get('SELECT * FROM evo_media WHERE location_id = ? AND message_id = ?', ctx.locationId, ctx.params.id);
+      if (!r) throw notFound('Mídia não encontrada');
+      return serve(r as any);
+    });
+
+    // --- envio agora ou agendado, a partir do compositor ------------------------------------
+    const resolveMedia = (loc: string, body: any): { file: string; mime: string; name: string } | undefined => {
+      if (body.library_id) {
+        const lib = db.get('SELECT * FROM evo_library WHERE location_id = ? AND id = ?', loc, String(body.library_id));
+        if (!lib) throw notFound('Mídia da biblioteca não encontrada');
+        return { file: lib.file, mime: lib.mime, name: lib.name || lib.label };
+      }
+      if (!body.data) return undefined;
+      const up = parseData(body.data, body.name);
+      const label = String(body.save_label ?? '').trim();
+      if (label) {
+        const row = addToLibrary(loc, label.slice(0, 60), up);
+        return { file: row.file, mime: row.mime, name: row.name };
+      }
+      return { file: saveFile(up.buf, up.mime), mime: up.mime, name: up.name };
+    };
+    router.get('/api/messages/evolution/status', 'location', (ctx) => {
+      const cid = str(ctx.query.get('contact_id'), 'Contato', { required: true });
+      const scheduled = db.all('SELECT id, body, name, mime, send_at, cancel_on_reply FROM evo_scheduled WHERE location_id = ? AND contact_id = ? AND status = ? ORDER BY send_at', ctx.locationId, cid, 'pending');
+      return { available: enabled() && connected(ctx.locationId).length > 0, numbers: connected(ctx.locationId).map((n) => ({ id: n.id, label: n.label })), scheduled };
+    });
+    router.post('/api/messages/evolution/send', 'location', async (ctx) => {
+      const loc = ctx.locationId;
+      const contactId = str(ctx.body.contact_id, 'Contato', { required: true });
+      if (!getContact(app, loc, contactId)) throw notFound('Contato não encontrado');
+      const body = ctx.body.body === undefined ? '' : str(ctx.body.body, 'Mensagem', { max: TEXT_MAX });
+      const media = resolveMedia(loc, ctx.body);
+      if (!media && !body.trim()) throw bad('Escreva uma mensagem ou escolha uma mídia');
+      const numberId = ctx.body.number_id ? String(ctx.body.number_id) : undefined;
+      if (numberId && !numberOf(loc, numberId)) throw notFound('Número não encontrado');
+      const sendAt = ctx.body.send_at ? new Date(String(ctx.body.send_at)) : null;
+      if (sendAt && !Number.isFinite(sendAt.getTime())) throw bad('Data de agendamento inválida');
+      if (sendAt && sendAt.getTime() > Date.now() + 60_000) {
+        if (sendAt.getTime() > Date.now() + 90 * 86_400_000) throw bad('O agendamento pode ser de no máximo 90 dias');
+        const row = { id: id(), location_id: loc, contact_id: contactId, user_id: ctx.user?.id ?? null, body, file: media?.file ?? null, mime: media?.mime ?? null, name: media?.name ?? null, number_id: numberId ?? null, send_at: sendAt.toISOString(), cancel_on_reply: ctx.body.cancel_on_reply === false ? 0 : 1, status: 'pending', created_at: now() };
+        db.insert('evo_scheduled', row);
+        return { scheduled: true, id: row.id, send_at: row.send_at };
+      }
+      return deliver(loc, { contactId, body, media, userId: ctx.user?.id, numberId, ignoreDnd: !!ctx.body.ignoreDnd });
+    });
+    router.delete('/api/messages/evolution/scheduled/:id', 'location', (ctx) => {
+      const r = db.run(`UPDATE evo_scheduled SET status = 'cancelled' WHERE location_id = ? AND id = ? AND status = 'pending'`, ctx.locationId, ctx.params.id);
+      if (!r.changes) throw notFound('Agendamento não encontrado ou já enviado');
+      return { ok: true };
+    });
+
+    /** A cada tick: envia o que venceu. Cancela se o contato respondeu depois do agendamento (padrão) e marca falhas com o motivo. */
+    app.onTick(async () => {
+      if (!enabled()) return;
+      const due = db.all<any>(`SELECT * FROM evo_scheduled WHERE status = 'pending' AND send_at <= ? ORDER BY send_at LIMIT 20`, now());
+      for (const s of due) {
+        if (!db.run(`UPDATE evo_scheduled SET status = 'sending' WHERE id = ? AND status = 'pending'`, s.id).changes) continue;
+        try {
+          if (s.cancel_on_reply && db.get(`SELECT 1 FROM messages WHERE location_id = ? AND contact_id = ? AND channel = 'whatsapp' AND direction = 'in' AND created_at > ? LIMIT 1`, s.location_id, s.contact_id, s.created_at)) {
+            db.run(`UPDATE evo_scheduled SET status = 'cancelled', error = ? WHERE id = ?`, 'O contato respondeu antes do envio', s.id);
+            continue;
+          }
+          const r = await deliver(s.location_id, { contactId: s.contact_id, body: s.body, media: s.file ? { file: s.file, mime: s.mime, name: s.name ?? '' } : undefined, userId: s.user_id ?? undefined, source: 'agendada', numberId: s.number_id ?? undefined });
+          db.run(`UPDATE evo_scheduled SET status = ?, error = ?, sent_at = ? WHERE id = ?`, r.status === 'failed' ? 'failed' : 'sent', r.status === 'failed' ? String((r as any).error ?? '') : null, now(), s.id);
+        } catch (e) {
+          db.run(`UPDATE evo_scheduled SET status = 'failed', error = ? WHERE id = ?`, (e as Error).message.slice(0, 300), s.id);
+        }
+      }
+    });
+
+    // --- ação de workflow: enviar mídia da biblioteca ---------------------------------------
+    registerActions(app, [
+      {
+        meta: {
+          type: 'whatsapp_media',
+          label: 'WhatsApp: enviar foto/vídeo/arquivo (QR code)',
+          category: 'messaging',
+          icon: 'whatsapp',
+          summary: 'Envia uma mídia da biblioteca (Configurações → Canais → WhatsApp por QR code) pelo número conectado, com legenda opcional.',
+          doc: 'Escolha o nome da mídia como está na biblioteca. A legenda aceita variáveis como {{contact.first_name}}. Falha se a subconta não tiver número conectado. Para texto use a ação “WhatsApp senden”.',
+          keywords: 'whatsapp foto video imagem midia arquivo pdf evolution follow-up',
+          fields: [
+            { key: 'library_label', label: 'Nome da mídia na biblioteca', type: 'text' },
+            { key: 'caption', label: 'Legenda (opcional)', type: 'textarea' },
+          ],
+          sample: { library_label: 'exemplo' },
+        },
+        run: async (run: any, step: any, vars: Record<string, any>) => {
+          const label = String(step.library_label ?? '').trim();
+          if (!label) throw new Error('Informe o nome da mídia na biblioteca');
+          const lib = libraryByLabel(run.location_id, label);
+          if (!lib) throw new Error(`Mídia “${label}” não encontrada na biblioteca`);
+          const caption = render(String(step.caption ?? ''), vars);
+          const r: any = await deliver(run.location_id, { contactId: run.contact_id, body: caption, media: { file: lib.file, mime: lib.mime, name: lib.name || lib.label }, source: 'Workflow' });
+          if (r.status === 'failed') throw new Error(r.error);
+          return `Mídia “${label}” enviada`;
+        },
+      } as any,
+    ]);
+
+    // --- entrada (webhook da Evolution) ---------------------------------------------------
+    const contactFor = (loc: string, digits: string, name: string): Contact => {
+      const phone = normalizePhone(`+${digits}`);
+      let c = parseJson(db.get<Contact>('SELECT * FROM contacts WHERE location_id = ? AND phone = ?', loc, phone), ['tags', 'custom']);
+      if (!c) c = upsertContact(app, loc, { phone, name: name || undefined }, { source: 'WhatsApp', tags: ['whatsapp'] }).contact;
+      return c;
+    };
+
+    /** Baixa o arquivo de uma mensagem recebida na Evolution e guarda uma cópia; sem o arquivo, a conversa mostra só o rótulo. */
+    const fetchInboundMedia = async (n: EvoNumber, keyId: string, messageId: string, loc: string, media: { kind: MediaKind; mime: string; name: string }) => {
+      try {
+        const r = await evo<any>('POST', `/chat/getBase64FromMediaMessage/${n.instance}`, { message: { key: { id: keyId } }, convertToMp4: false }, 60_000);
+        const b64 = String(r?.base64 ?? '').replace(/^data:[^,]*,/, '');
+        const buf = Buffer.from(b64, 'base64');
+        if (!buf.length || buf.length > MEDIA_MAX) return;
+        const mime = String(r?.mimetype ?? media.mime ?? '').split(';')[0].toLowerCase() || 'application/octet-stream';
+        const name = String(r?.fileName ?? media.name ?? '').replace(/[\\/\0]/g, '').slice(0, 120);
+        db.insert('evo_media', { message_id: messageId, location_id: loc, file: saveFile(buf, mime), mime, name, size: buf.length, created_at: now() });
+      } catch (e) {
+        noteError(n.id, `Mídia recebida não baixada: ${(e as Error).message}`);
+      }
+    };
+
+    const receive = (n: EvoNumber, data: any, jobs: (() => Promise<void>)[] = []): boolean => {
+      const key = data?.key ?? {};
+      if (key.fromMe) return false; // mensagens que o próprio número enviou (celular ou API) não entram como recebidas
+      if (String(key.remoteJid ?? '').endsWith('@g.us') || String(key.remoteJid ?? '').includes('status@broadcast')) return false; // grupos e status
+      const digits = jidNumber(key);
+      if (!/^\d{8,20}$/.test(digits)) return false;
+      const keyId = String(key.id ?? '');
+      if (!keyId) return false;
+      const body = messageText(data?.message);
+      if (!body) return false;
+      const loc = n.location_id;
+      const externalId = `evo:${n.id}:${keyId}`;
+      if (db.get('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId)) return false;
+      const contact = contactFor(loc, digits, String(data?.pushName ?? '').slice(0, 120));
+      const conversationId = getOrCreateConversation(app, loc, contact.id);
+      const ts = Number(data?.messageTimestamp) ? new Date(Number(data.messageTimestamp) * 1000).toISOString() : now();
+      const at = Date.now() - new Date(ts).getTime() > 120_000 ? ts : now();
+      const media = mediaOf(data?.message);
+      const msg: Record<string, any> = { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'in', subject: '', body, status: 'received', error: '', source: `WhatsApp · ${n.label}`, external_id: externalId, created_at: at };
+      if (media) msg.meta_media = JSON.stringify({ kind: media.kind, filename: media.name, evo: true });
+      try {
+        db.insert('messages', msg);
+      } catch (err) {
+        if (/UNIQUE/i.test((err as Error).message)) return false;
+        throw err;
+      }
+      db.run('INSERT INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(location_id, contact_id) DO UPDATE SET number_id = excluded.number_id, updated_at = excluded.updated_at', loc, contact.id, n.id, now());
+      if (media) jobs.push(() => fetchInboundMedia(n, keyId, msg.id, loc, media));
+      const newer = db.get('SELECT 1 FROM messages WHERE conversation_id = ? AND created_at > ? AND id != ? LIMIT 1', conversationId, msg.created_at, msg.id);
+      if (newer) db.run('UPDATE conversations SET unread = unread + 1 WHERE id = ?', conversationId);
+      else db.run('UPDATE conversations SET unread = unread + 1, last_message = ?, last_message_at = ? WHERE id = ?', preview(body), msg.created_at, conversationId);
+      if (/^\s*(stop|stopp|parar|sair|descadastrar)\s*$/i.test(body)) db.run('UPDATE contacts SET dnd = 1 WHERE id = ?', contact.id);
+      const claim = inboundGate(app, { locationId: loc, contactId: contact.id, channel: 'whatsapp' });
+      if (claim) return (claim.archive(conversationId, msg.id), true);
+      logActivity(app, loc, contact.id, 'whatsapp.received', `WhatsApp recebido (${n.label})`);
+      app.events.emit(loc, 'message.inbound', { contactId: contact.id, contact: getContact(app, loc, contact.id), message: msg });
+      return true;
+    };
+
+    const applyUpdate = (n: EvoNumber, data: any): number => {
+      const status = mapAck(data?.status);
+      const keyId = String(data?.keyId ?? data?.key?.id ?? '');
+      if (!status || !keyId) return 0;
+      const m = db.get(`SELECT id, status, contact_id FROM messages WHERE location_id = ? AND external_id = ? AND direction = 'out'`, n.location_id, `evo:${n.id}:${keyId}`);
+      if (!m) return 0;
+      if (status === 'failed') {
+        db.run(`UPDATE messages SET status = 'failed', error = ? WHERE id = ?`, 'O WhatsApp não entregou a mensagem', m.id);
+        return 1;
+      }
+      if ((STATUS_RANK[status] ?? 0) <= (STATUS_RANK[m.status] ?? 0)) return 0;
+      return db.run('UPDATE messages SET status = ? WHERE id = ?', status, m.id).changes;
+    };
+
+    router.post('/hooks/evolution/:id/:secret', 'public', async (ctx) => {
+      const n = db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE id = ?', ctx.params.id);
+      if (!n || !sameSecret(ctx.params.secret, n.secret)) throw new HttpError(403, 'Segredo do webhook inválido');
+      db.run('UPDATE evo_numbers SET last_webhook_at = ? WHERE id = ?', now(), n.id);
+      const event = String(ctx.body?.event ?? '').toLowerCase().replace(/_/g, '.');
+      const data = ctx.body?.data;
+      const result = { messages: 0, statuses: 0 };
+      const jobs: (() => Promise<void>)[] = [];
+      try {
+        if (event === 'messages.upsert') {
+          for (const d of Array.isArray(data) ? data : [data]) if (d && receive(n, d, jobs)) result.messages++;
+        } else if (event === 'messages.update') {
+          for (const d of Array.isArray(data) ? data : [data]) if (d) result.statuses += applyUpdate(n, d);
+        } else if (event === 'connection.update') {
+          const state = String(data?.state ?? '').toLowerCase();
+          if (state === 'open') setStatus(n.id, 'open', String(data?.wuid ?? data?.ownerJid ?? ctx.body?.sender ?? '').split('@')[0].replace(/\D/g, ''));
+          else if (state === 'connecting') setStatus(n.id, 'connecting');
+          else if (state === 'close') setStatus(n.id, 'close');
+        }
+      } catch (err) {
+        // Responde 200 mesmo assim: a Evolution repetiria o lote inteiro.
+        console.error('[evolution] evento falhou', err);
+        noteError(n.id, `Entrada falhou: ${(err as Error).message}`);
+      }
+      for (const j of jobs) await j();
+      return { ok: true, ...result };
+    });
+
+    // --- configurações (Configurações → Canais) --------------------------------------------
+    const need = (ctx: Ctx, nid: string) => {
+      const n = numberOf(ctx.locationId, nid);
+      if (!n) throw notFound('Número não encontrado');
+      return n;
+    };
+
+    router.get('/api/settings/evolution', 'location', (ctx) => ({ enabled: enabled(), max_numbers: MAX_NUMBERS, numbers: numbersOf(ctx.locationId).map(numberOut) }));
+
+    router.post('/api/settings/evolution/numbers', 'location', async (ctx) => {
+      if (!enabled()) throw bad('Evolution API não configurada no servidor (PGHL_EVOLUTION_URL e PGHL_EVOLUTION_KEY)');
+      if (numbersOf(ctx.locationId).length >= MAX_NUMBERS) throw bad(`No máximo ${MAX_NUMBERS} números por subconta`);
+      const label = str(ctx.body.label, 'Nome do número', { required: true, max: 60 });
+      const nid = id();
+      const n: EvoNumber = { id: nid, location_id: ctx.locationId, label, instance: `hl-${nid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`, secret: token(24), phone: '', status: 'new', last_error: null, last_webhook_at: null, created_at: now() };
+      // Primeiro a instância na Evolution; só então a linha local (sem número órfão se a Evolution recusar).
+      await evo('POST', '/instance/create', { instanceName: n.instance, qrcode: true, integration: 'WHATSAPP-BAILEYS', rejectCall: false, groupsIgnore: true, readMessages: false, webhook: webhookConfig(n) });
+      db.insert('evo_numbers', n);
+      return numberOut(n);
+    });
+
+    /** QR code (ou código de pareamento por telefone) e estado atual. */
+    router.get('/api/settings/evolution/numbers/:id/qr', 'location', async (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      const state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`).catch(() => ({})));
+      if (state === 'open') {
+        setStatus(n.id, 'open');
+        return { status: 'open' };
+      }
+      const phone = String(ctx.query.get('phone') ?? '').replace(/\D/g, '');
+      const r = await evo<any>('GET', `/instance/connect/${n.instance}${phone ? `?number=${phone}` : ''}`);
+      setStatus(n.id, 'connecting');
+      const base64 = typeof r?.base64 === 'string' ? (r.base64.startsWith('data:') ? r.base64 : `data:image/png;base64,${r.base64}`) : null;
+      return { status: 'connecting', qr: base64, pairing_code: r?.pairingCode ?? null };
+    });
+
+    router.get('/api/settings/evolution/numbers/:id/status', 'location', async (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      const state = stateOf(await evo('GET', `/instance/connectionState/${n.instance}`));
+      setStatus(n.id, state);
+      return numberOut(numberOf(ctx.locationId, n.id)!);
+    });
+
+    router.patch('/api/settings/evolution/numbers/:id', 'location', (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      db.run('UPDATE evo_numbers SET label = ? WHERE id = ?', str(ctx.body.label, 'Nome do número', { required: true, max: 60 }), n.id);
+      return numberOut(numberOf(ctx.locationId, n.id)!);
+    });
+
+    /** Registra de novo o webhook (se o endereço do HyperLevel mudou). */
+    router.post('/api/settings/evolution/numbers/:id/webhook', 'location', async (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      await evo('POST', `/webhook/set/${n.instance}`, { webhook: webhookConfig(n) });
+      return { ok: true, url: `${hookBase()}/hooks/evolution/${n.id}/••••` };
+    });
+
+    router.post('/api/settings/evolution/numbers/:id/disconnect', 'location', async (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      await evo('DELETE', `/instance/logout/${n.instance}`).catch(() => undefined);
+      setStatus(n.id, 'close');
+      return numberOut(numberOf(ctx.locationId, n.id)!);
+    });
+
+    router.delete('/api/settings/evolution/numbers/:id', 'location', async (ctx) => {
+      const n = need(ctx, ctx.params.id);
+      await evo('DELETE', `/instance/delete/${n.instance}`).catch(() => undefined);
+      db.run('DELETE FROM evo_numbers WHERE id = ?', n.id);
+      return { ok: true };
+    });
+  },
+};

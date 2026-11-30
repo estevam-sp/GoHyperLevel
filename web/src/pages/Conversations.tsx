@@ -260,6 +260,7 @@ export function Conversations({ initial }: { initial?: string }) {
                 />
                 </div>
               )}
+              <Slot name="composer.extra" contact={thread.data.contact} onSent={() => (thread.reload(), list.reload())} />
             </>
           )}
         </div>
