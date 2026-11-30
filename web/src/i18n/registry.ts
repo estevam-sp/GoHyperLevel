@@ -271,5 +271,7 @@ export const CATALOGS: { [L in Exclude<Locale, typeof SOURCE_LOCALE>]: Partial<R
     simple: () => import('./pt/simple'),
     wfcanvas: () => import('./pt/wfcanvas'),
     workflows: () => import('./pt/workflows'),
+    forms: () => import('./pt/forms'),
+    sites: () => import('./pt/sites'),
   },
 };
