@@ -49,7 +49,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     id: 'folego',
     name: 'Fôlego',
     blurb: 'Leve e moderno: fundo claro, barra lateral branca e azul vibrante.',
-    light: m('#f5f6fb', '#ffffff', '#0f172a', '#566074', '#e6e9f2', '#ffffff', '#334155', '#0445af'),
+    light: m('#f5f6fb', '#ffffff', '#0f172a', '#566074', '#e6e9f2', '#ffffff', '#334155', '#0058cf'),
     dark: m('#0c0f1a', '#141a2b', '#e8ecf6', '#9aa6bf', '#232c44', '#0a0d18', '#c3cde2', '#4d8bf5'),
   },
   nordlicht: {

@@ -58,7 +58,8 @@ describe('the language layer', () => {
     expect(t.plural(0, { zero: 'Keine Kontakte', one: '{n} Kontakt', other: '{n} Kontakte' })).toBe('Keine Kontakte');
     expect(interpolate('Hallo {{contact.first_name}}, {name}', { name: 'Ada' })).toBe('Hallo {{contact.first_name}}, Ada');
     expect(interpolate('{unknown} bleibt', { other: 1 })).toBe('{unknown} bleibt');
-    expect(fmtMoney(123456)).toBe('1.234,56 €');
+    expect(fmtMoney(123456, 'EUR')).toMatch(/^1\.234,56\s€$/);
+    expect(fmtMoney(123456)).toContain('R$');
   });
 
   // Fork: FORCED_LOCALE = 'pt' desliga a troca de idioma; este teste fica ignorado.

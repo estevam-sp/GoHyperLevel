@@ -10,6 +10,7 @@ import { MoreFields, useSimple } from '../areas/fields';
 import { dashboardLayout, type DashCard, type DashStat } from '../areas/easy-core';
 import { SortableGrid } from '../sortable/lazy';
 import '../areas/easy-core.css';
+import { DashBanner, PeriodPills } from './DashExtras';
 
 // Ersteinstieg: the "Erste Schritte" card after the welcome wizard (or the academy hint) – a chunk of its own, the first download stays small.
 const { FirstSteps } = lazyPages(() => import('../onboarding/FirstSteps'), 'FirstSteps');
@@ -189,9 +190,10 @@ export function Dashboard() {
           </Link>
         )}
         {/* the period only changes the numbers behind "Mehr anzeigen" in Einfach-Modus – it sits there */}
-        {!simple && range}
         <LearnLink label="learn" />
       </PageHead>
+      <div className="dx-filters"><PeriodPills value={days} onChange={setDays} /></div>
+      <DashBanner />
       <Suspense fallback={null}>
         <FirstSteps contacts={data.contacts.total} />
       </Suspense>

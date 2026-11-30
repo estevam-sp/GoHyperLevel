@@ -311,6 +311,8 @@ export const evolutionWaModule: Module = {
               : await evo<any>('POST', `/message/sendMedia/${number.instance}`, { number: to, mediatype: kind, mimetype: input.media.mime, caption: text, media: b64, fileName: input.media.name }, 120_000);
         } else r = await evo<any>('POST', `/message/sendText/${number.instance}`, { number: to, text });
         const keyId = String(r?.key?.id ?? '') || null;
+        // O webhook da própria mensagem pode chegar antes desta linha: some com a cópia "celular" para não duplicar.
+        if (keyId) db.run('DELETE FROM messages WHERE location_id = ? AND external_id = ? AND id != ?', loc, `evo:${number.id}:${keyId}`, msg.id);
         db.run(`UPDATE messages SET status = CASE WHEN status = 'queued' THEN 'sent' ELSE status END, provider_id = ?, external_id = ? WHERE id = ?`, keyId, keyId ? `evo:${number.id}:${keyId}` : null, msg.id);
         db.run('INSERT INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(location_id, contact_id) DO UPDATE SET number_id = excluded.number_id, updated_at = excluded.updated_at', loc, c.id, number.id, now());
         logActivity(app, loc, c.id, 'whatsapp.sent', `WhatsApp enviado (${number.label})${kind ? ` – ${KIND_LABEL[kind]}` : ''}`);
@@ -491,7 +493,7 @@ export const evolutionWaModule: Module = {
 
     const receive = (n: EvoNumber, data: any, jobs: (() => Promise<void>)[] = []): boolean => {
       const key = data?.key ?? {};
-      if (key.fromMe) return false; // mensagens que o próprio número enviou (celular ou API) não entram como recebidas
+      const fromMe = !!key.fromMe; // enviada pelo próprio número: celular, WhatsApp Web ou o próprio HyperLevel
       if (String(key.remoteJid ?? '').endsWith('@g.us') || String(key.remoteJid ?? '').includes('status@broadcast')) return false; // grupos e status
       const digits = jidNumber(key);
       if (!/^\d{8,20}$/.test(digits)) return false;
@@ -502,12 +504,15 @@ export const evolutionWaModule: Module = {
       const loc = n.location_id;
       const externalId = `evo:${n.id}:${keyId}`;
       if (db.get('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId)) return false;
-      const contact = contactFor(loc, digits, String(data?.pushName ?? '').slice(0, 120));
+      // Em mensagens enviadas por nós o pushName é o NOSSO nome, nunca o do contato.
+      const contact = contactFor(loc, digits, fromMe ? '' : String(data?.pushName ?? '').slice(0, 120));
       const conversationId = getOrCreateConversation(app, loc, contact.id);
       const ts = Number(data?.messageTimestamp) ? new Date(Number(data.messageTimestamp) * 1000).toISOString() : now();
       const at = Date.now() - new Date(ts).getTime() > 120_000 ? ts : now();
       const media = mediaOf(data?.message);
-      const msg: Record<string, any> = { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'in', subject: '', body, status: 'received', error: '', source: `WhatsApp · ${n.label}`, external_id: externalId, created_at: at };
+      const msg: Record<string, any> = fromMe
+        ? { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'out', subject: '', body, status: 'sent', error: '', source: `celular · ${n.label}`, provider_id: keyId, external_id: externalId, created_at: at }
+        : { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'in', subject: '', body, status: 'received', error: '', source: `WhatsApp · ${n.label}`, external_id: externalId, created_at: at };
       if (media) msg.meta_media = JSON.stringify({ kind: media.kind, filename: media.name, evo: true });
       try {
         db.insert('messages', msg);
@@ -517,6 +522,13 @@ export const evolutionWaModule: Module = {
       }
       db.run('INSERT INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(location_id, contact_id) DO UPDATE SET number_id = excluded.number_id, updated_at = excluded.updated_at', loc, contact.id, n.id, now());
       if (media) jobs.push(() => fetchInboundMedia(n, keyId, msg.id, loc, media));
+      if (fromMe) {
+        // Resposta dada pelo celular: aparece na conversa, mas não é mensagem nova do cliente (sem não lida, sem evento, sem "PARAR").
+        const newerOut = db.get('SELECT 1 FROM messages WHERE conversation_id = ? AND created_at > ? AND id != ? LIMIT 1', conversationId, msg.created_at, msg.id);
+        if (!newerOut) db.run('UPDATE conversations SET last_message = ?, last_message_at = ? WHERE id = ?', preview(body), msg.created_at, conversationId);
+        logActivity(app, loc, contact.id, 'whatsapp.sent', `WhatsApp enviado pelo celular (${n.label})`);
+        return true;
+      }
       const newer = db.get('SELECT 1 FROM messages WHERE conversation_id = ? AND created_at > ? AND id != ? LIMIT 1', conversationId, msg.created_at, msg.id);
       if (newer) db.run('UPDATE conversations SET unread = unread + 1 WHERE id = ?', conversationId);
       else db.run('UPDATE conversations SET unread = unread + 1, last_message = ?, last_message_at = ? WHERE id = ?', preview(body), msg.created_at, conversationId);

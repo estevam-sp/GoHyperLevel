@@ -140,13 +140,11 @@ describe('entrada, envio e status', () => {
     expect(m).toMatchObject({ channel: 'whatsapp', direction: 'in', source: 'WhatsApp · Fôlego Vendas', external_id: `evo:${n.id}:IN1` });
   });
 
-  it('ignora mensagens próprias, grupos e status', async () => {
+  it('ignora grupos e status', async () => {
     const n = nums[0];
-    const own = upsert(n, '5511999990000', 'OWN1', 'enviei pelo celular');
-    own.data.key.fromMe = true;
     const group = upsert(n, '120363000000@g', 'G1', 'grupo');
     group.data.key.remoteJid = '120363000000@g.us';
-    for (const p of [own, group]) expect((await (await hook(n, p)).json()).messages).toBe(0);
+    for (const p of [group]) expect((await (await hook(n, p)).json()).messages).toBe(0);
   });
 
   it('PARAR liga o “Não perturbe”', async () => {
@@ -337,5 +335,40 @@ describe('instância que sumiu da Evolution', () => {
     expect(r.status).toBe(200);
     expect(r.data.status).toBe('close');
     gone.delete(n.instance);
+  });
+});
+
+describe('respostas dadas pelo celular ou WhatsApp Web', () => {
+  const contactRow = () => t.app.db.get('SELECT id FROM contacts WHERE phone = ?', '+5511999990000');
+  it('aparecem na conversa como enviadas, sem virar mensagem não lida nem evento', async () => {
+    const n = nums[0];
+    t.app.db.run("UPDATE evo_numbers SET status = 'open' WHERE id = ?", n.id);
+    const before = t.app.db.get('SELECT unread FROM conversations WHERE contact_id = ?', contactRow().id).unread;
+    const own = upsert(n, '5511999990000', 'PH1', 'Respondi pelo celular', { pushName: 'Meu Nome' });
+    own.data.key.fromMe = true;
+    expect((await (await hook(n, own)).json()).messages).toBe(1);
+    expect((await (await hook(n, own)).json()).messages).toBe(0); // idempotente
+    const m = t.app.db.get('SELECT * FROM messages WHERE external_id = ?', `evo:${n.id}:PH1`);
+    expect(m).toMatchObject({ direction: 'out', status: 'sent', body: 'Respondi pelo celular' });
+    expect(m.source).toContain('celular');
+    expect(t.app.db.get('SELECT unread FROM conversations WHERE contact_id = ?', contactRow().id).unread).toBe(before);
+    expect(t.app.db.get('SELECT first_name FROM contacts WHERE id = ?', contactRow().id).first_name).not.toBe('Meu');
+  });
+
+  it('o eco de uma mensagem enviada pelo HyperLevel não duplica (webhook antes ou depois da resposta da API)', async () => {
+    const n = nums[0];
+    const c = contactRow().id as string;
+    // depois: a API responde e o webhook chega em seguida
+    const sentMsg = await t.api.post('/api/messages/evolution/send', { contact_id: c, body: 'Eco depois' });
+    const key = sentMsg.data.provider_id as string;
+    const echo = upsert(n, '5511999990000', key, 'Eco depois');
+    echo.data.key.fromMe = true;
+    expect((await (await hook(n, echo)).json()).messages).toBe(0);
+    expect(t.app.db.all('SELECT id FROM messages WHERE body = ?', 'Eco depois')).toHaveLength(1);
+    // antes: o webhook chega primeiro (simula inserindo a cópia do celular) e depois o envio grava o mesmo id
+    const early = upsert(n, '5511999990000', 'RACE1', 'Eco antes');
+    early.data.key.fromMe = true;
+    await hook(n, early);
+    expect(t.app.db.all('SELECT id FROM messages WHERE body = ?', 'Eco antes')).toHaveLength(1);
   });
 });

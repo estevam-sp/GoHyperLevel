@@ -14,7 +14,7 @@ import { BASE, act, navigate } from '../ui';
 import { useSizeClass } from '../ios/viewport';
 import { luminance } from './color';
 import { modeTokens } from './css';
-import { PRODUCT_ICON } from './brand-icon';
+import { FOLEGO_LOGO, FOLEGO_LOGO_WHITE, FOLEGO_MARK, PRODUCT_ICON } from './brand-icon';
 import { DEPT_OF_ROUTE } from './depts';
 import { resolveDark, setShowAll, toggleSidebar, useLook } from './store';
 import { setPinned, useNavSplit } from '../areas/adaptive';
@@ -132,9 +132,11 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
   // Logo variants follow the sidebar's own colour: dark sidebars take the "for dark" logo when there is one.
   const sideDark = luminance(modeTokens(look.prefs.theme, resolveDark(look.prefs.mode)).side) < 0.4;
   const b = session.branding;
-  const wideLogo = (sideDark ? b.logo_dark_url : '') || b.logo_url;
-  const mark = (sideDark ? b.mark_dark_url : '') || b.mark_url;
-  const showName = b.show_name !== 'no' || (!wideLogo && !mark);
+  const own = !!(b.logo_url || b.logo_dark_url || b.mark_url || b.mark_dark_url);
+  const wideLogo = (sideDark ? b.logo_dark_url : '') || b.logo_url || (own ? '' : sideDark ? FOLEGO_LOGO_WHITE : FOLEGO_LOGO);
+  const mark = (sideDark ? b.mark_dark_url : '') || b.mark_url || (own ? '' : FOLEGO_MARK);
+  // Com o logo padrão da Fôlego o nome já está no logotipo: não repete ao lado.
+  const showName = own ? b.show_name !== 'no' || (!wideLogo && !mark) : false;
   // No own logo: the HyperLevel icon, never an initial (theme/brand-icon.ts).
   const fallback = <img className="brand-mark" src={PRODUCT_ICON} alt="" />;
 

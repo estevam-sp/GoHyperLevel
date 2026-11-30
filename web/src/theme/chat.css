@@ -136,3 +136,19 @@
 
 /* ---- minimalismo (fork da agência): menos ruído na barra lateral ---- */
 .fx-enter, [data-tour='focus-enter'] { display: none !important; }
+
+/* logotipo da Fôlego no menu */
+.brand-wide { max-height: 34px; max-width: 150px; border-radius: 0; }
+
+/* ---- dashboard minimalista (fork da agência) ---- */
+.dx-filters { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+.dx-pills { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.dx-pills button { border: 0; background: transparent; color: var(--muted, var(--text)); padding: 5px 14px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, color .15s; }
+.dx-pills button.on { background: var(--brand); color: var(--on-brand, #fff); }
+.dx-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 14px; padding: 14px 18px; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 14%, var(--panel)), var(--panel)); border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line)); font-size: 14px; }
+.dx-banner small { opacity: .5; }
+.dx-banner input { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
+.stats > .stat.card { border-radius: 14px; box-shadow: none; border: 1px solid var(--line); padding: 16px 18px; }
+.stats > .stat.card > .muted:first-child { font-size: 12.5px; letter-spacing: .01em; }
+.stat .stat-value { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
