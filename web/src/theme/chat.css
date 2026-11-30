@@ -133,3 +133,6 @@
 .inbox .thread .tx-composer-wrap { padding: 4px 12px 8px; background: var(--panel); }
 .inbox .thread .tx-composer-wrap .tabs { margin-bottom: 4px; }
 .inbox .msgs { min-height: 220px; }
+
+/* ---- minimalismo (fork da agência): menos ruído na barra lateral ---- */
+.fx-enter, [data-tour='focus-enter'] { display: none !important; }

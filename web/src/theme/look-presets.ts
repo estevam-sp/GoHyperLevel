@@ -19,7 +19,7 @@ export const SURFACE_LABEL: Record<Surface, [string, string]> = {
 export const RADIUS_LABEL: Record<Radius, string> = { auto: 'Wie der Stil', square: 'Eckig', small: 'Leicht', medium: 'Mittel', large: 'Rund', round: 'Sehr rund' };
 export const SHADOW_LABEL: Record<Shadow, string> = { auto: 'Wie der Stil', none: 'Keine', subtle: 'Zart', medium: 'Mittel', strong: 'Kräftig' };
 export const BORDER_LABEL: Record<Border, string> = { auto: 'Wie der Stil', on: 'Mit Rahmen', off: 'Ohne Rahmen' };
-export const TYPEFACE_LABEL: Record<Typeface, string> = { system: 'System', modern: 'Modern', humanist: 'Humanistisch', geometric: 'Geometrisch', rounded: 'Rund & freundlich', serif: 'Serif', mono: 'Monospace' };
+export const TYPEFACE_LABEL: Record<Typeface, string> = { system: 'System', modern: 'Modern', helvetica: 'Helvetica', humanist: 'Humanistisch', geometric: 'Geometrisch', rounded: 'Rund & freundlich', serif: 'Serif', mono: 'Monospace' };
 export const SIDE_STYLE_LABEL: Record<SideStyle, [string, string]> = {
   solid: ['Fest', 'Durchgehende Leiste in der Farbe des Themes.'],
   floating: ['Schwebend', 'Abgesetzt mit Rundung und Schatten.'],
@@ -46,7 +46,7 @@ const preset = (id: string, name: string, blurb: string, s: Partial<StyleInput>)
 
 /** One click sets every style key (colours, density and font size stay as they are). */
 export const LOOK_PRESETS: LookPreset[] = [
-  preset('folego', 'Fôlego', 'Moderno e leve: cartões macios, barra lateral flutuante, cabeçalho aberto e fundo em degradê suave.', { surface: 'soft', typeface: 'modern', side_style: 'floating', header: 'clear', backdrop: 'gradient' }),
+  preset('folego', 'Fôlego', 'Moderno e leve: cartões macios, barra lateral flutuante, cabeçalho aberto e fundo em degradê suave.', { surface: 'soft', typeface: 'helvetica', side_style: 'floating', header: 'clear', backdrop: 'gradient' }),
   preset('standard', 'Standard', 'Das gewohnte HyperLevel: Rahmen, klare Flächen, Systemschrift.', {}),
   preset('minimal', 'Minimal', 'Flach und nahtlos – nichts lenkt vom Inhalt ab.', { surface: 'flat', typeface: 'modern', side_style: 'blend', header: 'clear' }),
   preset('classic', 'Klassisch', 'Rahmen und zarte Schatten wie ein Desktop-Programm.', { surface: 'classic', typeface: 'humanist' }),

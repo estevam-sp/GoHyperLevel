@@ -78,6 +78,8 @@ export const TYPEFACE_STACKS: Record<Typeface, string> = {
   system: `system-ui,-apple-system,'Segoe UI',Roboto,sans-serif`,
   // i18n-ignore: font names ("Helvetica Neue" is no German text)
   modern: `Inter,'Segoe UI Variable Text','Segoe UI',Roboto,'Helvetica Neue','Arial Nova',Arial,sans-serif`,
+  // i18n-ignore: font names
+  helvetica: `'Helvetica Neue',Helvetica,'Nimbus Sans','Liberation Sans',Arial,sans-serif`,
   humanist: `Seravek,'Gill Sans Nova',Ubuntu,Calibri,'DejaVu Sans',source-sans-pro,sans-serif`,
   geometric: `Avenir,'Avenir Next',Montserrat,Corbel,'URW Gothic',source-sans-pro,sans-serif`,
   rounded: `ui-rounded,'SF Pro Rounded','Hiragino Maru Gothic ProN',Quicksand,Comfortaa,Manjari,'Arial Rounded MT','Arial Rounded MT Bold',Calibri,source-sans-pro,sans-serif`,

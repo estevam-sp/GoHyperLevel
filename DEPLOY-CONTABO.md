@@ -147,7 +147,7 @@ clientes pelo padrão da agência, uma vez:
 - **Pela tela:** Agentur → White-Label → Standard-Darstellung → Theme *Fôlego* + Stil & Fenster *Fôlego* (trave os grupos se
   quiser que os clientes não mudem).
 - **Pela API (admin logado):** `PATCH /api/agency/branding/look` com
-  `{"defaults":{"theme":"folego","surface":"soft","typeface":"modern","side_style":"floating","header":"clear","backdrop":"gradient"}}`.
+  `{"defaults":{"theme":"folego","surface":"soft","typeface":"modern","side_style":"floating","header":"clear","backdrop":"gradient","dept":"off","icons":"fine"}}`.
 
 Cada cliente ainda pode ter o próprio logo e cor em Agentur → Kunden → Branding. A fonte é a do sistema (Inter, se instalada);
 para uma fonte própria é preciso embutir o arquivo no app.

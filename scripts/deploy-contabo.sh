@@ -143,7 +143,7 @@ if [ -n "$NEW_PASSWORD" ] && [ "${FOLEGO_NO_LOOK:-0}" != "1" ]; then
   LOGIN="$(jq -nc --arg e "$EMAIL" --arg p "$NEW_PASSWORD" '{email:$e,password:$p}' 2> /dev/null || printf '{"email":"%s","password":"%s"}' "$EMAIL" "$NEW_PASSWORD")"
   if curl -fsS -c "$JAR" -H 'x-pghl: 1' -H 'content-type: application/json' -d "$LOGIN" http://127.0.0.1:4700/api/auth/login > /dev/null 2>&1 &&
     curl -fsS -b "$JAR" -X PATCH -H 'x-pghl: 1' -H 'content-type: application/json' \
-      -d '{"defaults":{"theme":"folego","surface":"soft","typeface":"modern","side_style":"floating","header":"clear","backdrop":"gradient"}}' \
+      -d '{"defaults":{"theme":"folego","surface":"soft","typeface":"modern","side_style":"floating","header":"clear","backdrop":"gradient","dept":"off","icons":"fine"}}' \
       http://127.0.0.1:4700/api/agency/branding/look > /dev/null 2>&1; then
     say "Visual Fôlego aplicado."
   else

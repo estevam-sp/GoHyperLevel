@@ -65,7 +65,7 @@ export type Shadow = (typeof SHADOWS)[number];
 export const BORDERS = ['auto', 'on', 'off'] as const;
 export type Border = (typeof BORDERS)[number];
 /** Typefaces of the app: font stacks of fonts the systems already have – nothing is downloaded (the app's CSP allows no font hosts). */
-export const TYPEFACES = ['system', 'modern', 'humanist', 'geometric', 'rounded', 'serif', 'mono'] as const;
+export const TYPEFACES = ['system', 'modern', 'helvetica', 'humanist', 'geometric', 'rounded', 'serif', 'mono'] as const;
 export type Typeface = (typeof TYPEFACES)[number];
 /** Sidebar look (its width is `sidebar`): solid colour, floating panel with rounded corners, or blended into the page. */
 export const SIDE_STYLES = ['solid', 'floating', 'blend'] as const;
