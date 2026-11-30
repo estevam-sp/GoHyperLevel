@@ -66,6 +66,8 @@ export default {
   Papierkorb: 'Lixeira',
   Einstellungen: 'Configurações',
   // menu headings
+  'Kunden & Vertrieb': 'Clientes e vendas',
+  'Zusammenarbeit': 'Trabalho em equipe',
   Service: 'Atendimento',
   Marketing: 'Marketing',
   Seiten: 'Páginas',

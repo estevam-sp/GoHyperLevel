@@ -1,0 +1,135 @@
+/* ==========================================================================================================
+   Conversas no estilo WhatsApp Web (fork da agência): lista com avatar, balões, separador de dias, ✓✓, fundo do chat e barra de envio.
+   Escopo: só dentro de `.inbox` (a tela de Konversationen); tickets e outras telas que usam `.bubble` não mudam.
+   Carregado por theme.css, depois de look.css.
+   ========================================================================================================== */
+
+.inbox {
+  --wa-wall: #efeae2;
+  --wa-wall-dot: rgba(11, 20, 26, .045);
+  --wa-in: #ffffff;
+  --wa-out: #d9fdd3;
+  --wa-text: #111b21;
+  --wa-time: #54656f;
+  --wa-tick: #53bdeb;
+  --wa-green: #00a884;
+  --wa-green-ink: #ffffff;
+  --wa-chip: rgba(255, 255, 255, .92);
+  --wa-chip-text: #54656f;
+  --wa-shadow: 0 1px .5px rgba(11, 20, 26, .13);
+}
+:root[data-theme='dark'] .inbox {
+  --wa-wall: #0b141a;
+  --wa-wall-dot: rgba(233, 237, 239, .035);
+  --wa-in: #202c33;
+  --wa-out: #005c4b;
+  --wa-text: #e9edef;
+  --wa-time: #8fa1ab;
+  --wa-tick: #53bdeb;
+  --wa-chip: #182229;
+  --wa-chip-text: #8fa1ab;
+  --wa-shadow: 0 1px .5px rgba(0, 0, 0, .4);
+}
+
+/* ---- lista de conversas ---- */
+.inbox .list { background: var(--panel); }
+.inbox .item { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); transition: background .12s ease; }
+.inbox .item:hover { background: color-mix(in srgb, var(--text) 4%, var(--panel)); }
+.inbox .item.on { background: color-mix(in srgb, var(--wa-green) 12%, var(--panel)); }
+.inbox .item .tx-item-body { padding: 9px 0; }
+.wa-row { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.wa-main { flex: 1; min-width: 0; }
+.wa-avatar { flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 600; letter-spacing: .02em; user-select: none; }
+.inbox .item .conv-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox .item .prev { margin-top: 1px; }
+.inbox .item .prev .badge { background: var(--wa-green); color: var(--wa-green-ink); border-radius: 999px; min-width: 20px; text-align: center; font-weight: 600; }
+
+/* ---- cabeçalho da conversa ---- */
+.wa-head { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.wa-head .grow { min-width: 0; }
+
+/* ---- mensagens ---- */
+.inbox .msgs {
+  background-color: var(--wa-wall);
+  background-image: radial-gradient(var(--wa-wall-dot) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+  padding: 14px max(14px, 5%);
+  gap: 3px;
+}
+.inbox .msgs .bubble {
+  max-width: min(68%, 560px);
+  padding: 6px 9px 5px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--wa-in);
+  color: var(--wa-text);
+  box-shadow: var(--wa-shadow);
+  line-height: 1.38;
+  font-size: 14.2px;
+}
+.inbox .msgs .bubble.in { border-top-left-radius: 2px; }
+.inbox .msgs .bubble.out { border-top-right-radius: 2px; }
+.inbox .msgs .bubble.out.ch-whatsapp:not(.bot):not(.draft):not(.call) { background: var(--wa-out); color: var(--wa-text); }
+.inbox .msgs .bubble.out.ch-whatsapp .media-link { color: var(--wa-green); }
+/* E-mail, SMS e chat continuam na cor de destaque, mas com o mesmo formato */
+.inbox .msgs .bubble.out:not(.ch-whatsapp):not(.bot):not(.draft):not(.call) { background: var(--brand); color: var(--on-brand, #fff); }
+.inbox .msgs .bubble.draft { border: 2px dashed var(--brand); }
+.inbox .msgs .bubble .media-img, .inbox .msgs .bubble .media-video { border-radius: 6px; max-width: 100%; }
+
+.inbox .msgs .bubble .meta, .wa-meta {
+  display: flex; justify-content: flex-end; align-items: center; gap: 4px; flex-wrap: wrap;
+  margin-top: 2px; font-size: 11px; line-height: 1; opacity: 1; color: var(--wa-time);
+}
+.inbox .msgs .bubble.out:not(.ch-whatsapp):not(.bot):not(.draft):not(.call) .meta { color: color-mix(in srgb, var(--on-brand, #fff) 85%, transparent); }
+.wa-meta .wa-src { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-err { color: var(--red); font-weight: 600; }
+.wa-tick { letter-spacing: -3px; font-size: 13px; font-weight: 700; margin-right: 3px; }
+.wa-tick.read { color: var(--wa-tick); }
+.wa-tick.failed { color: var(--red); letter-spacing: 0; }
+
+.wa-day {
+  align-self: center; margin: 10px 0 6px; padding: 5px 12px; border-radius: 8px;
+  background: var(--wa-chip); color: var(--wa-chip-text); box-shadow: var(--wa-shadow);
+  font-size: 12px; font-weight: 500; text-transform: capitalize;
+}
+
+/* ---- barra de envio do WhatsApp (Evolution) ---- */
+.wa-composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; background: color-mix(in srgb, var(--text) 5%, var(--panel)); border-radius: 12px; position: relative; }
+.wa-composer .wa-btn {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--wa-time); cursor: pointer; transition: background .12s ease, color .12s ease;
+}
+.wa-composer .wa-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.wa-composer .wa-btn:focus-visible, .wa-composer textarea:focus-visible { outline: 2px solid var(--wa-green); outline-offset: 1px; }
+.wa-composer textarea {
+  flex: 1; min-height: 40px; max-height: 150px; resize: none; padding: 10px 14px; border: 1px solid var(--line); border-radius: 22px;
+  background: var(--panel); color: var(--text); font: inherit; line-height: 1.35; overflow-y: auto;
+}
+.wa-composer .wa-send { background: var(--wa-green); color: var(--wa-green-ink); }
+.wa-composer .wa-send:hover:not(:disabled) { background: color-mix(in srgb, var(--wa-green) 88%, #000); color: var(--wa-green-ink); }
+.wa-composer .wa-send:disabled { opacity: .45; cursor: default; }
+.wa-emoji {
+  position: absolute; bottom: 58px; left: 10px; z-index: 5; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.wa-emoji button { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 5px; border-radius: 8px; cursor: pointer; }
+.wa-emoji button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.wa-hint { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 2px 12px 0; font-size: 11.5px; color: var(--wa-time); }
+
+@media (max-width: 860px) {
+  .inbox .msgs { padding: 12px; }
+  .inbox .msgs .bubble { max-width: 86%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox .item, .wa-composer .wa-btn { transition: none; }
+}
+
+/* ---- compactar as barras em volta das mensagens: o chat é o que importa ---- */
+.inbox .thread .tx-bar { padding: 6px 12px; gap: 4px 12px; font-size: 13px; }
+.inbox .thread .tx-bar select, .inbox .thread .tx-bar .btn, .inbox .thread .tx-bar button { min-height: 32px; padding-block: 3px; font-size: 13px; }
+.inbox .thread .tx-bar .tx-field { gap: 6px; }
+.inbox .thread .tx-notebar { padding: 4px 12px; }
+.inbox .thread .tx-notebar button { min-height: 32px; padding-block: 3px; font-size: 13px; }
+.inbox .thread .tx-composer-wrap { padding: 4px 12px 8px; background: var(--panel); }
+.inbox .thread .tx-composer-wrap .tabs { margin-bottom: 4px; }
+.inbox .msgs { min-height: 220px; }

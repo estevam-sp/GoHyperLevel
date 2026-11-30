@@ -3,6 +3,8 @@ import { Icon, channelIcon } from '../icons';
 import { api, ago, dt, msgStatus, name } from '../api';
 import { act, Badge, confirmAsk, Empty, Input, Link, PageHead, pressable, Spinner, Tabs, toast, useLoad } from '../ui';
 import { useSession, can } from '../session';
+import { fmtTime } from '../i18n';
+import { MsgTicks, WaAvatar, dayLabel } from './WaChat';
 import { useT } from '../i18n';
 import { lazyPages } from '../lazy';
 import { Composer } from './Contacts';
@@ -88,7 +90,7 @@ export function Conversations({ initial }: { initial?: string }) {
 
   const feedOf = (messages: any[]): FeedItem[] => (tx && inbox.state ? mergeFeed(messages, inbox.state.timeline) : messages.map((m) => ({ kind: 'message' as const, at: m.created_at as string, m })));
   const renderMessage = (m: any) => (
-    <div key={m.id} className={`bubble ${m.direction}${m.status === 'draft' ? ' draft' : ''}${isBotMessage(m) ? ' bot' : ''}${m.channel === 'call' ? ` call ${m.status}` : ''}`}>
+    <div key={m.id} className={`bubble ${m.direction} ch-${m.channel}${m.status === 'draft' ? ' draft' : ''}${isBotMessage(m) ? ' bot' : ''}${m.channel === 'call' ? ` call ${m.status}` : ''}`}>
       {isBotMessage(m) && (
         <div className="bot-tag">
           <Icon name="bot" size={12} /> {m.status === 'draft' ? t('KI-Entwurf') : t('KI-Assistent')}
@@ -105,10 +107,13 @@ export function Conversations({ initial }: { initial?: string }) {
       {m.comment && <Slot name="inbox.message" message={m} onChanged={() => (thread.reload(), list.reload())} />}
       <MailMessageExtras m={m} contact={thread.data.contact} onChanged={() => (thread.reload(), list.reload())} />
       {m.channel === 'call' && <CallInfo m={m} />}
-      <div className="meta">
-        <Icon name={channelIcon(m.channel)} size={12} /> {dt(m.created_at)} · {msgStatus(m.status)}
-            <MailEngagement m={m} />
-        {m.error ? ` – ${m.error}` : ''} {m.source && m.source !== 'manuell' ? `· ${m.source}` : ''}
+      <div className="meta wa-meta" title={`${dt(m.created_at)} · ${msgStatus(m.status)}`}>
+        {m.channel !== 'whatsapp' && <Icon name={channelIcon(m.channel)} size={12} />}
+        {m.source && m.source !== 'manuell' && m.source !== 'manual' && <span className="wa-src">{m.source}</span>}
+        <MailEngagement m={m} />
+        {m.error ? <span className="wa-err">{m.error}</span> : null}
+        <span>{fmtTime(m.created_at)}</span>
+        {m.direction === 'out' && m.status !== 'draft' && <MsgTicks status={m.status} label={msgStatus(m.status)} />}
       </div>
       {m.status === 'draft' && !m.mail && DRAFT_CHANNELS.includes(m.channel) && <DraftBubbleActions m={m} onChanged={() => (thread.reload(), list.reload())} />}
       {m.status === 'draft' && !m.mail && !DRAFT_CHANNELS.includes(m.channel) && (
@@ -176,6 +181,9 @@ export function Conversations({ initial }: { initial?: string }) {
                   </label>
                 )}
                 <div className="tx-item-body">
+                <div className="wa-row">
+                <WaAvatar label={name(c)} />
+                <div className="wa-main">
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <strong className="conv-name">
                     {c.last_channel && <ChannelIcon channel={c.last_channel} />}
@@ -190,6 +198,8 @@ export function Conversations({ initial }: { initial?: string }) {
                 <MailBadges row={c} />
                 {tx && <RowMeta c={c} />}
                 </div>
+                </div>
+                </div>
               </div>
             ))
           ) : (
@@ -202,11 +212,12 @@ export function Conversations({ initial }: { initial?: string }) {
             <Empty>{t('Konversation wählen.')}</Empty>
           ) : (
             <>
-              <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)' }} className="row">
+              <div className="wa-head row">
                 {/* Narrow windows show the list or the conversation, one at a time (web/src/ios/ios.css). */}
                 <button className="btn small secondary inbox-back" onClick={() => setSel('')} aria-label={t('Zurück zur Liste')}>
                   ‹ {t('Liste')}
                 </button>
+                <WaAvatar label={name(thread.data.contact)} size={40} />
                 <div className="grow">
                   <Link to={`contacts/${thread.data.contact.id}`}>
                     <strong>{name(thread.data.contact)}</strong>
@@ -234,13 +245,22 @@ export function Conversations({ initial }: { initial?: string }) {
               </div>
               {tx && inbox.state && <ThreadBar convId={sel} st={inbox.state} meta={tx} onChanged={inbox.refresh} snoozeKey={snoozeKey} />}
               <div className="msgs" ref={box} tabIndex={0} role="log" aria-label={t('Nachrichtenverlauf')}>
-                {feedOf(thread.data.messages).map((item) =>
-                  item.kind === 'team' ? (
-                    <TimelineEntry key={item.t.id} t={item.t} me={tx?.me ?? null} admin={can(session, 'settings')} convId={sel} onChanged={inbox.refresh} />
-                  ) : (
-                    renderMessage(item.m)
-                  ),
-                )}
+                {(() => {
+                  let lastDay = '';
+                  return feedOf(thread.data.messages).flatMap((item) => {
+                    const day = new Date(item.at).toDateString();
+                    const sep = day !== lastDay ? [<div key={`day-${day}`} className="wa-day">{dayLabel(item.at)}</div>] : [];
+                    lastDay = day;
+                    return [
+                      ...sep,
+                      item.kind === 'team' ? (
+                        <TimelineEntry key={item.t.id} t={item.t} me={tx?.me ?? null} admin={can(session, 'settings')} convId={sel} onChanged={inbox.refresh} />
+                      ) : (
+                        renderMessage(item.m)
+                      ),
+                    ];
+                  });
+                })()}
               </div>
               {tx && inbox.state && <NoteComposer convId={sel} people={tx.people} me={tx.me} focusKey={noteKey} onSaved={inbox.refresh} />}
               <MailThreadPanel conversationId={sel} contact={thread.data.contact} messages={thread.data.messages} onChanged={() => (thread.reload(), list.reload())} />

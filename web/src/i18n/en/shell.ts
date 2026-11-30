@@ -66,6 +66,8 @@ export default {
   Papierkorb: 'Trash',
   Einstellungen: 'Settings',
   // menu headings
+  'Kunden & Vertrieb': 'Customers & sales',
+  'Zusammenarbeit': 'Teamwork',
   Service: 'Service',
   Marketing: 'Marketing',
   Seiten: 'Pages',

@@ -8,6 +8,8 @@
 
 /* Stil & Fenster (cards, corners, shadows, typeface, sidebar and top bar style, background): its own file, before the rules below. */
 @import './look.css';
+/* Conversas no estilo WhatsApp Web (fork da agência) */
+@import './chat.css';
 
 /* Fallbacks until the theme CSS is there (first visit): the standard theme. */
 :root {

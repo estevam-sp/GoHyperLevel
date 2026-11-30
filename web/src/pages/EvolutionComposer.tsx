@@ -10,7 +10,7 @@ import { Badge, Field, Input, Modal, Select, Textarea, act, confirmAsk } from '.
  */
 
 type Lib = { id: string; label: string; name: string; mime: string; kind: string; size: number };
-type Status = { available: boolean; numbers: { id: string; label: string }[]; scheduled: { id: string; body: string; name: string | null; mime: string | null; send_at: string; cancel_on_reply: number }[] };
+export type Status = { available: boolean; numbers: { id: string; label: string }[]; scheduled: { id: string; body: string; name: string | null; mime: string | null; send_at: string; cancel_on_reply: number }[] };
 
 export const readAsDataUrl = (f: File) =>
   new Promise<string>((resolve, reject) => {
@@ -30,13 +30,13 @@ const localInput = (minutes: number) => {
   return new Date(dt.getTime() - dt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-function SendModal({ contact, status, onClose, onDone }: { contact: any; status: Status; onClose: () => void; onDone: () => void }) {
+export function SendModal({ contact, status, onClose, onDone, initialWhen = 'now', initialBody = '' }: { contact: any; status: Status; onClose: () => void; onDone: () => void; initialWhen?: 'now' | 'later'; initialBody?: string }) {
   const [lib, setLib] = useState<Lib[]>([]);
   const [libraryId, setLibraryId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [saveLabel, setSaveLabel] = useState('');
-  const [body, setBody] = useState('');
-  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [body, setBody] = useState(initialBody);
+  const [when, setWhen] = useState<'now' | 'later'>(initialWhen);
   const [at, setAt] = useState(localInput(60));
   const [cancelOnReply, setCancelOnReply] = useState(true);
   const [numberId, setNumberId] = useState('');
@@ -139,29 +139,29 @@ function SendModal({ contact, status, onClose, onDone }: { contact: any; status:
   );
 }
 
-export function EvolutionComposerExtra({ contact, onSent }: { contact: any; onSent: () => void }) {
+export function EvolutionComposerExtra({ contact }: { contact: any; onSent: () => void }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [open, setOpen] = useState(false);
   const cid: string | undefined = contact?.id;
   const load = () => {
     if (!cid) return;
     api.get<Status>(`/api/messages/evolution/status?contact_id=${encodeURIComponent(cid)}`).then(setStatus, () => setStatus(null));
   };
   useEffect(load, [cid]);
-  if (!status?.available || !contact?.phone) return null;
+  // o compositor (WaChat.tsx) avisa quando algo é agendado
+  useEffect(() => {
+    window.addEventListener('evo-sched', load);
+    return () => window.removeEventListener('evo-sched', load);
+  });
+  if (!status?.available || !status.scheduled.length) return null;
 
   return (
     <div className="card" style={{ marginTop: 8, padding: '8px 12px' }} data-tour="evolution-composer">
-      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button className="btn small secondary" onClick={() => setOpen(true)}>
-          📎 Mídia / 🕒 Agendar WhatsApp
-        </button>
-        {status.scheduled.length > 0 && <span className="muted small">{status.scheduled.length} agendada(s)</span>}
-      </div>
+      <div className="muted small">🕒 {status.scheduled.length} mensagem(ns) agendada(s) para este contato</div>
       {status.scheduled.map((s) => (
         <div key={s.id} className="row" style={{ gap: 8, alignItems: 'center', marginTop: 6, justifyContent: 'space-between' }}>
           <span className="small">
-            🕒 {d(s.send_at)} {new Date(s.send_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} – {s.name ? `📎 ${s.name}` : ''} {s.body.slice(0, 60)}
+            {d(s.send_at)} {new Date(s.send_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} – {s.name ? `📎 ${s.name} ` : ''}
+            {s.body.slice(0, 60)}
             {s.cancel_on_reply ? <span className="muted"> · cancela se responder</span> : null}
           </span>
           <button
@@ -173,7 +173,6 @@ export function EvolutionComposerExtra({ contact, onSent }: { contact: any; onSe
           </button>
         </div>
       ))}
-      {open && <SendModal contact={contact} status={status} onClose={() => setOpen(false)} onDone={() => (load(), onSent())} />}
     </div>
   );
 }

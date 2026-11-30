@@ -1,3 +1,4 @@
+import { EvolutionChatComposer } from './WaChat';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Icon, channelIcon } from '../icons';
 import { api, currentLocation } from '../api';
@@ -106,7 +107,12 @@ export function useMetaComposer(contact: any, messages: any[] | undefined) {
   const metaExtra: ExtraChannel[] = META_CHANNELS.filter((ch) => channels[ch]?.configured && (ch === 'whatsapp' || channels[ch].reachable)).map((ch) => ({
     key: ch,
     label: CHANNEL_LABELS[ch],
-    render: (onSent, draft) => <MetaComposerPanel key={`${cid}:${ch}`} channel={ch} contact={contact} st={channels[ch]} onSent={onSent} draft={draft} />,
+    render: (onSent, draft) =>
+      ch === 'whatsapp' && channels[ch]?.evolution ? (
+        <EvolutionChatComposer key={`${cid}:${ch}`} contact={contact} st={channels[ch]} onSent={onSent} />
+      ) : (
+        <MetaComposerPanel key={`${cid}:${ch}`} channel={ch} contact={contact} st={channels[ch]} onSent={onSent} draft={draft} />
+      ),
   }));
   const extra = [...metaExtra, ...more.extra];
   return { ready: (!cid || state.cid === cid) && more.ready, extra, initial: lastIn && extra.some((x) => x.key === lastIn.channel) ? (lastIn.channel as string) : undefined };
