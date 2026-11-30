@@ -125,9 +125,6 @@ services:
       - "${NANGO_BIND:-127.0.0.1}:3009:3009"
 
   nango-db:
-  evolution-instances:
-  evolution-db:
-  evolution-redis:
     image: postgres:16-alpine
     profiles: [nango]
     restart: unless-stopped
@@ -146,7 +143,7 @@ services:
 
   # WhatsApp por QR code (fork da agência): Evolution API v2 ao lado do HyperLevel, na mesma rede do Docker.
   #   docker compose --profile caddy --profile evolution up -d
-  # No .env: PGHL_EVOLUTION_URL=http://evolution:8080, PGHL_EVOLUTION_KEY=<chave longa>, EVOLUTION_DB_PASSWORD=<senha>,
+  # Defina no .env (obrigatórios, sem eles a Evolution fica sem senha): PGHL_EVOLUTION_URL=http://evolution:8080, PGHL_EVOLUTION_KEY=<chave longa>, EVOLUTION_DB_PASSWORD=<senha>,
   # PGHL_EVOLUTION_WEBHOOK_BASE=http://gohigh:4700. Depois: Configurações → Canais → WhatsApp por QR code.
   # A porta fica só no loopback; não exponha a Evolution na internet (a apikey dá controle total dos números).
   evolution:
@@ -156,10 +153,10 @@ services:
     depends_on: [evolution-db, evolution-redis]
     environment:
       SERVER_URL: ${EVOLUTION_SERVER_URL:-http://evolution:8080}
-      AUTHENTICATION_API_KEY: ${PGHL_EVOLUTION_KEY:?defina PGHL_EVOLUTION_KEY no .env}
+      AUTHENTICATION_API_KEY: ${PGHL_EVOLUTION_KEY:-}
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:?defina EVOLUTION_DB_PASSWORD no .env}@evolution-db:5432/evolution
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:-}@evolution-db:5432/evolution
       DATABASE_SAVE_DATA_INSTANCE: "true"
       DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
       DATABASE_SAVE_MESSAGE_UPDATE: "false"
