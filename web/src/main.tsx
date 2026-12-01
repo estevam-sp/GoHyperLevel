@@ -492,6 +492,7 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
             <FeedbackButton />
             <HelpButton />
           </Deferred>
+          <span className="top-avatar" aria-hidden="true">{(session.user.name || session.user.email || '?').trim().charAt(0).toUpperCase()}</span>
         </div>
         <div className="content" key={session.locationId}>
           <SaasBanner account={session.saas as any} onChange={session.reload} />

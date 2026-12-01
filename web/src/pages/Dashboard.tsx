@@ -10,7 +10,7 @@ import { MoreFields, useSimple } from '../areas/fields';
 import { dashboardLayout, type DashCard, type DashStat } from '../areas/easy-core';
 import { SortableGrid } from '../sortable/lazy';
 import '../areas/easy-core.css';
-import { DashBanner, PeriodPills } from './DashExtras';
+import { DashHero } from './DashExtras';
 
 // Ersteinstieg: the "Erste Schritte" card after the welcome wizard (or the academy hint) – a chunk of its own, the first download stays small.
 const { FirstSteps } = lazyPages(() => import('../onboarding/FirstSteps'), 'FirstSteps');
@@ -192,11 +192,7 @@ export function Dashboard() {
         {/* the period only changes the numbers behind "Mehr anzeigen" in Einfach-Modus – it sits there */}
         <LearnLink label="learn" />
       </PageHead>
-      <div className="dx-filters"><PeriodPills value={days} onChange={setDays} /></div>
-      <DashBanner />
-      <Suspense fallback={null}>
-        <FirstSteps contacts={data.contacts.total} />
-      </Suspense>
+      <DashHero days={days} onDays={setDays} />
       {/* Every tile and card can be dragged into your own order (web/src/sortable). The essential row of Einfach-Modus and the
           one behind "Mehr anzeigen" share one saved order with the full row, so switching modes keeps it. */}
       {layout.stats.length > 0 && (
@@ -204,6 +200,9 @@ export function Dashboard() {
           {layout.stats.map(stat)}
         </SortableGrid>
       )}
+      <Suspense fallback={null}>
+        <FirstSteps contacts={data.contacts.total} />
+      </Suspense>
       {!layout.widgetsInMore && <PluginWidgets />}
       {layout.cards.length > 0 && (
         <SortableGrid id="dashboard.cards" className="grid2" style={{ gap: 14 }}>
