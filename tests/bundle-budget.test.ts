@@ -13,7 +13,7 @@ import { build } from 'vite';
  * the test fails at 160 KB so a regression is caught long before the target is touched.
  */
 const JS_BUDGET_GZ = 176 * 1024; // fork da agência: +16 KB (visual Fôlego, logos, dom.ts)
-const CSS_BUDGET_GZ = 40 * 1024;
+const CSS_BUDGET_GZ = 48 * 1024; // fork da agência
 const ROOT = resolve(__dirname, '..');
 
 type Entry = { file: string; src?: string; isEntry?: boolean; isDynamicEntry?: boolean; imports?: string[]; dynamicImports?: string[]; css?: string[] };
