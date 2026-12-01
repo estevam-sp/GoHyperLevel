@@ -1,3 +1,4 @@
+import { WFX_PT } from './wfx-pt';
 import './workflow-tools.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ICONS, Icon, type IconName } from '../icons';
@@ -76,12 +77,22 @@ export interface ToolCtx {
   steps: { id: string; label: string }[];
 }
 
+// Fork da agência: o servidor entrega o catálogo (descrições, ajuda, rótulos dos campos) em alemão; aqui ele é trocado por português.
+const KEEP = new Set(['value', 'type', 'key', 'id', 'path', 'app', 'category', 'icon', 'default', 'optionsFrom', 'kind']);
+function ptDeep(o: any, key = ''): any {
+  if (typeof o === 'string') return KEEP.has(key) ? o : (WFX_PT[o] ?? o);
+  if (Array.isArray(o)) return o.map((x) => ptDeep(x, key));
+  if (o && typeof o === 'object') return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ptDeep(v, k)]));
+  return o;
+}
+const ptCatalog = (c: Catalog): Catalog => ptDeep(c);
+
 const cache: { loc: string; promise?: Promise<Catalog> } = { loc: '' };
 export function loadCatalog(): Promise<Catalog> {
   const loc = currentLocation();
   if (!cache.promise || cache.loc !== loc) {
     cache.loc = loc;
-    cache.promise = api.get<Catalog>('/api/workflow-catalog').catch((e) => {
+    cache.promise = api.get<Catalog>('/api/workflow-catalog').then(ptCatalog).catch((e) => {
       cache.promise = undefined;
       throw e;
     });

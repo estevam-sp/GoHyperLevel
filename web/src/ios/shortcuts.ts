@@ -27,7 +27,7 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
 }
 
 /** Cmd (Mac, iPad) or Ctrl (Windows, Linux) – for the labels. */
-export const modKey = (platform: string, ua: string) => (/Mac|iPhone|iPad|iPod/.test(platform) || /iPad|iPhone|Macintosh/.test(ua) ? '⌘' : 'Strg');
+export const modKey = (platform: string, ua: string) => (/Mac|iPhone|iPad|iPod/.test(platform) || /iPad|iPhone|Macintosh/.test(ua) ? '⌘' : 'Ctrl');
 
 export interface ShortcutRow {
   keys: string;
@@ -37,27 +37,27 @@ export interface ShortcutRow {
 /** What the sheet lists. `mod` = ⌘ or Strg. */
 export const shortcutRows = (mod: string): { group: string; rows: ShortcutRow[] }[] => [
   {
-    group: 'Überall',
+    group: 'Em todo lugar',
     rows: [
-      { keys: `${mod} K`, text: 'Springen und suchen: Seite, Einstellung, Kontakt, Deal, Projekt – ☆ heftet Favoriten an' },
-      { keys: `${mod} J`, text: 'Assistent (Chat) öffnen – noch einmal drücken springt ins Eingabefeld' },
-      { keys: 'Alt J', text: 'Fokus-Modus: mit dem Assistenten sprechen (halten oder kurz drücken)' },
-      { keys: `${mod} N`, text: 'Neu anlegen (die Hauptaktion der Seite)' },
-      { keys: `${mod} B`, text: 'Seitenleiste ein- oder ausklappen' },
-      { keys: `${mod} Z`, text: 'Rückgängig' },
-      { keys: `${mod} /`, text: 'Diese Übersicht' },
-      { keys: 'Esc', text: 'Fenster, Menü oder Übersicht schließen' },
-      { keys: 'Tab · ⇧ Tab', text: 'Zum nächsten · vorigen Element' },
+      { keys: `${mod} K`, text: 'Ir para e buscar: página, configuração, contato, negócio, projeto – ☆ fixa favoritos' },
+      { keys: `${mod} J`, text: 'Abrir o assistente (chat) – apertar de novo vai para o campo de texto' },
+      { keys: 'Alt J', text: 'Modo foco: falar com o assistente (segurar ou apertar rápido)' },
+      { keys: `${mod} N`, text: 'Criar novo (a ação principal da página)' },
+      { keys: `${mod} B`, text: 'Expandir ou recolher a barra lateral' },
+      { keys: `${mod} Z`, text: 'Desfazer' },
+      { keys: `${mod} /`, text: 'Esta visão geral' },
+      { keys: 'Esc', text: 'Fechar janela, menu ou visão geral' },
+      { keys: 'Tab · ⇧ Tab', text: 'Para o próximo · anterior elemento' },
     ],
   },
   {
-    group: 'In Textfeldern',
+    group: 'Em campos de texto',
     rows: [
-      { keys: `${mod} ⏎`, text: 'Senden bzw. Speichern' },
-      { keys: 'Apple Pencil', text: 'Mit dem Stift in ein Feld schreiben (Scribble) – er wird zu Text' },
+      { keys: `${mod} ⏎`, text: 'Enviar ou salvar' },
+      { keys: 'Apple Pencil', text: 'Escrever com a caneta em um campo (Scribble) – vira texto' },
     ],
   },
-  { group: 'Im Posteingang', rows: [{ keys: '?', text: 'Zeigt die Kürzel des Posteingangs (J/K, E, …)' }] },
+  { group: 'Na caixa de entrada', rows: [{ keys: '?', text: 'Mostra os atalhos da caixa de entrada (J/K, E, …)' }] },
 ];
 
 /** Time holding Cmd/Ctrl alone before the hint appears (ms). */

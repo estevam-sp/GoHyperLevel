@@ -83,8 +83,14 @@ function readLook(app: App, key: string): Look {
   } catch {
     /* damaged row: start fresh */
   }
+  // Fork da agência: sem padrões salvos, PGHL_DEFAULT_LOOK=folego aplica o visual Fôlego a todo mundo (o admin ainda pode mudar e salvar).
+  if (key === SETTINGS_KEY && process.env.PGHL_DEFAULT_LOOK === 'folego' && !Object.keys(storedPrefs(parsed.defaults, true)).length) {
+    return { defaults: storedPrefs(FOLEGO_LOOK, true), locks: cleanLocks(parsed.locks) };
+  }
   return { defaults: storedPrefs(parsed.defaults, true), locks: cleanLocks(parsed.locks) };
 }
+
+const FOLEGO_LOOK = { theme: 'folego', mode: 'light', dept: 'off', icons: 'fine', surface: 'soft', typeface: 'helvetica', side_style: 'floating', header: 'clear', backdrop: 'gradient' };
 
 const writeLook = (app: App, key: string, look: Look) =>
   app.db.run('INSERT INTO agency_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(look));

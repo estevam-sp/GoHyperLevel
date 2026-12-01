@@ -285,7 +285,7 @@ describe('hardware keyboard', () => {
     expect(modKey('MacIntel', '')).toBe('⌘');
     expect(modKey('iPad', '')).toBe('⌘');
     expect(modKey('', IPAD_AS_MAC)).toBe('⌘');
-    expect(modKey('Win32', 'Windows')).toBe('Strg');
+    expect(modKey('Win32', 'Windows')).toBe('Ctrl');
     const keys = shortcutRows('⌘').flatMap((g) => g.rows.map((r) => r.keys));
     for (const k of ['⌘ K', '⌘ N', '⌘ B', '⌘ Z', '⌘ /', 'Esc']) expect(keys).toContain(k);
     expect(HOLD_HINT_MS).toBeGreaterThanOrEqual(500);

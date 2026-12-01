@@ -106,6 +106,8 @@ fi
 awk '/^#/ || /^$/ || /^[A-Za-z_][A-Za-z0-9_]*=/' .env > .env.clean && mv .env.clean .env && chmod 600 .env
 env_set GOHIGH_IMAGE "$IMAGE" # constrói o código do fork em vez de baixar a imagem oficial
 
+# Visual Fôlego como padrão para todos (o admin ainda pode mudar em Agência → White-Label)
+[ -n "$(env_get PGHL_DEFAULT_LOOK)" ] || env_set PGHL_DEFAULT_LOOK "folego"
 PROFILES=(--profile caddy)
 EVO_URL="$(env_get PGHL_EVOLUTION_URL)"
 if [ "${FOLEGO_NO_EVOLUTION:-0}" = "1" ]; then
