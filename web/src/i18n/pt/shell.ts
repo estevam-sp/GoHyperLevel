@@ -97,7 +97,6 @@ export default {
   'Alle Bereiche anzeigen ({n} ausgeblendet)': 'Mostrar todas as áreas ({n} ocultas)',
   'Alle Bereiche anzeigen ({n})': 'Mostrar todas as áreas ({n})',
   Darstellung: 'Aparência',
-  'Darstellung anpassen': 'Personalizar aparência',
   // project switcher, command palette
   Idee: 'Ideia',
   'In Entwicklung': 'Em desenvolvimento',

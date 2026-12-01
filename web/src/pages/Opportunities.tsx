@@ -16,7 +16,6 @@ import { sums } from './deal-kit';
 import { MoreFields, useSimple } from '../areas/fields';
 import '../areas/easy-core.css';
 import { SmartTagsButton } from './DealSmartTags';
-import { DealForecastPanel } from './DealForecast';
 
 // Positions, quotes and call notes of a deal (Vertrieb): a chunk of its own, loaded when a deal is opened.
 const { DealSales } = lazyPages(() => import('./SalesDeal'), 'DealSales');
@@ -333,7 +332,6 @@ export function Opportunities() {
           </div>
         </div>
       )}
-      <DealForecastPanel pipelineId={mode === 'board' ? pipeline.id : ''} />
       {pipelines.data.every((p) => !p.open_count) && <ElsewhereHint kind="opportunities" />}
       {mode === 'board' ? <DealBoard pipeline={pipeline} list={list} onOpen={(o) => setModal({ kind: 'opp', opp: o })} onMove={drop} /> : <DealList pipelines={pipelines.data} version={version} onOpen={(o) => setModal({ kind: 'opp', opp: o })} />}
       {modal?.kind === 'pipeline' && <PipelineEditor pipeline={modal.pipeline} onClose={() => setModal(null)} onSaved={() => (setModal(null), pipelines.reload(), opps.reload())} />}

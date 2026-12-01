@@ -288,3 +288,29 @@ html .inbox.tx .msgs { padding-inline: max(20px, calc((100% - 980px) / 2)); }
 .inbox .thread .tx-composer-wrap textarea { min-height: 56px; max-height: 120px; height: auto; resize: none; }
 .inbox .thread .tx-composer-wrap { flex: none; }
 .inbox .thread .tx-composer-wrap input { min-height: 36px; }
+
+/* ---- Terceira fase: conta, conversas, oportunidades ---- */
+.side .side-project-foot { padding: 4px 10px 10px; }
+.side nav { flex: 1 1 auto; }
+.user-menu { position: relative; margin-left: auto; flex: none; }
+.user-menu .top-avatar { border: 0; cursor: pointer; font-family: inherit; }
+.user-menu .top-avatar:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
+.user-pop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: 270px; padding: 10px; border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(18px); border: 1px solid var(--line);
+  box-shadow: 0 18px 50px rgba(8, 24, 64, .18); animation: fx-pop .16s ease-out; }
+.user-pop-who { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; overflow-wrap: anywhere; }
+.user-pop-theme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent); margin-bottom: 8px; }
+.user-pop-theme button { border: 0; background: transparent; padding: 6px 0; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--muted, var(--text)); }
+.user-pop-theme button.on { background: var(--panel); color: var(--brand); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.user-pop-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 9px 8px; border-radius: 10px; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; text-align: left; }
+.user-pop-item:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.user-pop-item.out { color: #c0392b; }
+.user-pop-about { padding: 4px 8px; }
+.user-pop-about:empty { display: none; }
+
+.inbox .tx-viewsel { width: 100%; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
+.conv-via { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  background: color-mix(in srgb, #1fa463 16%, transparent); color: #168a52; vertical-align: middle; }
+.kcard .deal-chat { margin-top: 8px; width: 100%; justify-content: center; border-radius: 999px; }
+html .topbar { position: relative; z-index: 40; }
+.user-pop { background: var(--panel); }

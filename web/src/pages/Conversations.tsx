@@ -20,7 +20,8 @@ import { MailBadges, MailMessageExtras, MailThreadPanel, MailboxBar } from './Ma
 import { publishSelection } from '../xr/selection';
 import { DRAFT_CHANNELS, DraftBubbleActions, pendingDraft } from './MsgDrafts';
 import { Slot } from '../slots';
-import { BulkBar, CollisionBanner, type FeedItem, NoteComposer, RowMeta, ShortcutHelp, ThreadBar, TimelineEntry, ViewRail, initialView, mergeFeed, rememberView, useInboxShortcuts, useTeamInbox } from './TeamInboxKit';
+import { StartConversation } from './ConvStart';
+import { BulkBar, CollisionBanner, type FeedItem, NoteComposer, RowMeta, ShortcutHelp, ThreadBar, TimelineEntry, ViewRail, ViewSelect, initialView, mergeFeed, rememberView, useInboxShortcuts, useTeamInbox } from './TeamInboxKit';
 
 const { TeamInboxModal } = lazyPages(() => import('./TeamInboxSettings'), 'TeamInboxModal');
 
@@ -144,6 +145,7 @@ export function Conversations({ initial }: { initial?: string }) {
   return (
     <>
       <PageHead title={t('Konversationen')} sub={t('Alle Kanäle aller Kontakte an einem Ort')}>
+        <StartConversation onOpen={(id) => (setSel(id), list.reload())} />
         {tx && (
           <>
             <button className="tx-btn" data-tour="inbox-availability" onClick={() => setTeam('me')}>
@@ -165,6 +167,7 @@ export function Conversations({ initial }: { initial?: string }) {
         <div className="list" data-tour="inbox-list">
           <div style={{ padding: 10, borderBottom: '1px solid var(--line)' }} data-tour="inbox-filters" ref={searchRef}>
             <Input value={q} onChange={setQ} placeholder={t('Suchen…')} aria-label={t('Konversationen durchsuchen')} />
+            {tx && <ViewSelect value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
             <Tabs tabs={[['all', t('Alle')], ['unread', t('Neu')], ['starred', '★'], ['drafts', t('Entwürfe')], ['spam', t('Spam')]]} value={filter} onChange={setFilter} />
             <ChannelFilter value={channel} onChange={setChannel} />
             <MailboxBar mailbox={mbx.mailbox} folder={mbx.folder} onChange={(mailbox, folder) => setMbx({ mailbox, folder })} />
@@ -224,6 +227,16 @@ export function Conversations({ initial }: { initial?: string }) {
                   </Link>
                   <div className="muted small">
                     {thread.data.contact.email} {thread.data.contact.phone} {thread.data.contact.dnd ? <Badge tone="red">DND</Badge> : null}
+                    {(() => {
+                      // Fork: de qual número / canal vem a conversa (a origem da última mensagem: "WhatsApp · Número 1")
+                      const last = [...thread.data.messages].reverse().find((m: any) => String(m.source ?? '').includes(' · '));
+                      const via = last ? String(last.source).split(' · ').slice(-1)[0] : '';
+                      return last ? (
+                        <span className="conv-via" title={String(last.source)}>
+                          <ChannelIcon channel={last.channel} /> {via || last.channel}
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
                 <CallButton contactId={thread.data.contact.id} phone={thread.data.contact.phone} onStarted={thread.reload} />

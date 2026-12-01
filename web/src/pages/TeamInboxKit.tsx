@@ -106,13 +106,13 @@ const stored = (key: string, fallback: string) => {
 };
 export const rememberView = (v: string) => {
   try {
-    localStorage.setItem('pghl.inbox.view', v);
+    localStorage.setItem('pghl.inbox.view.v2', v);
   } catch {
     /* private mode */
   }
 };
 export const initialView = () => {
-  const v = stored('pghl.inbox.view', 'all');
+  const v = stored('pghl.inbox.view.v2', 'all');
   return VIEW_ORDER.some(([k]) => k === v) ? v : 'all';
 };
 
@@ -274,6 +274,22 @@ export function ViewRail({ value, onChange, counts, meta }: { value: string; onC
         </button>
       ))}
     </nav>
+  );
+}
+
+/** Fork: a coluna de ansichten fica escondida no layout em tela cheia; este seletor compacto a substitui. */
+export function ViewSelect({ value, onChange, counts, meta }: { value: string; onChange: (v: string) => void; counts: Record<string, number>; meta?: InboxMeta }) {
+  const t = useT('inbox');
+  const label = (k: string) => t(meta?.views.find(([v]) => v === k)?.[1] ?? FALLBACK_LABEL[k] ?? k);
+  return (
+    <select className="tx-viewsel" value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Ansichten')} data-tour="inbox-views">
+      {VIEW_ORDER.map(([k]) => (
+        <option key={k} value={k}>
+          {label(k)}
+          {k !== 'all' && counts[k] > 0 ? ` (${counts[k]})` : ''}
+        </option>
+      ))}
+    </select>
   );
 }
 

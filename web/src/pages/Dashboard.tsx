@@ -52,10 +52,13 @@ export function Dashboard() {
   // Areas hidden in Darstellung → Sichtbare Bereiche take their widgets with them.
   const { visible } = useModules();
   // Einfach-Modus: only what calls for action today; the rest behind one "Mehr anzeigen" (web/src/areas/easy-core.ts).
-  const simple = useSimple();
+  // Fork Fôlego: o dashboard sempre aberto (sem "Mostrar mais") e sem o cartão de receita paga.
+  const simple = false;
+  void useSimple;
   if (loading && !data) return <Spinner />;
   if (!data) return null;
   const layout = dashboardLayout(simple, visible);
+  layout.stats = layout.stats.filter((k) => k !== 'revenue');
   const conv = data.appointments.showed + data.appointments.noshow ? Math.round((data.appointments.showed / (data.appointments.showed + data.appointments.noshow)) * 100) : null;
   const range = <Select value={days} onChange={setDays} aria={t('Zeitraum')} options={[['7', t('Letzte 7 Tage')], ['30', t('Letzte 30 Tage')], ['90', t('Letzte 90 Tage')], ['365', t('Letztes Jahr')]]} />;
   const stat = (k: DashStat) => {

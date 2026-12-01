@@ -1,3 +1,4 @@
+import { UserMenu } from './theme/UserMenu';
 import { Suspense, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
@@ -492,7 +493,7 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
             <FeedbackButton />
             <HelpButton />
           </Deferred>
-          <span className="top-avatar" aria-hidden="true">{(session.user.name || session.user.email || '?').trim().charAt(0).toUpperCase()}</span>
+          <UserMenu session={session} />
         </div>
         <div className="content" key={session.locationId}>
           <SaasBanner account={session.saas as any} onChange={session.reload} />

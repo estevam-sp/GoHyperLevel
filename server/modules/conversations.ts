@@ -2,8 +2,8 @@ import type { Module } from '../core/app.js';
 import { HttpError, bad, notFound, str, text, clampLimit, type Ctx } from '../core/http.js';
 import { textToHtml } from '../core/template.js';
 import { safeEqual, token } from '../core/util.js';
-import { getContact } from '../services/contacts.js';
-import { deliverEmail, deliverSms, receiveMessage, sendToContact } from '../services/messaging.js';
+import { getContact, upsertContact } from '../services/contacts.js';
+import { deliverEmail, deliverSms, getOrCreateConversation, receiveMessage, sendToContact } from '../services/messaging.js';
 import { sealSettings } from '../core/secrets.js';
 import { firstSeen, inboundMessageId } from '../services/channel-kit.js';
 
@@ -63,6 +63,23 @@ export const conversationsModule: Module = {
         clampLimit(ctx.query.get('limit'), 100, 500),
       );
       return ((app.services.conversationRows ?? []) as ((ctx: Ctx, rows: any[]) => any[])[]).reduce((r, f) => f(ctx, r), rows);
+    });
+
+    // Fork: abre (ou cria) a conversa de um contato, para "iniciar conversa" por número e para o botão nas oportunidades.
+    router.post('/api/conversations/start', 'location', (ctx) => {
+      let contactId = str(ctx.body?.contact_id, 'contact_id', { max: 64 });
+      if (contactId) {
+        if (!getContact(app, ctx.locationId, contactId)) throw notFound();
+      } else {
+        const raw = str(ctx.body?.phone, 'phone', { max: 40 }).trim();
+        const digits = raw.replace(/\D/g, '');
+        if (digits.length < 8) throw bad('Informe o número com DDD (ex.: 11 98929-4147)');
+        // sem código de país: 10–11 dígitos = Brasil (DDD + número)
+        const phone = raw.startsWith('+') || digits.length > 11 ? `+${digits}` : `+55${digits.replace(/^0+/, '')}`;
+        const found = db.get<{ id: string }>('SELECT id FROM contacts WHERE location_id = ? AND phone = ?', ctx.locationId, phone);
+        contactId = found?.id ?? upsertContact(app, ctx.locationId, { phone, name: str(ctx.body?.name, 'name', { max: 120 }).trim() || undefined }, { source: 'WhatsApp', tags: ['whatsapp'] }).contact.id;
+      }
+      return { id: getOrCreateConversation(app, ctx.locationId, contactId), contact_id: contactId };
     });
 
     router.get('/api/conversations/:id/messages', 'location', (ctx) => {

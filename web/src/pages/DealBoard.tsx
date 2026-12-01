@@ -3,7 +3,8 @@ import { amount, api } from '../api';
 import { useT } from '../i18n';
 import { useSession } from '../session';
 import { TagChips } from '../tag-chip';
-import { act, Badge, Modal, pressable } from '../ui';
+import { act, Badge, Modal, navigate, pressable } from '../ui';
+import { openConversationOf } from './ConvStart';
 import { MoveMenu } from '../xr/MoveMenu';
 import { publishSelection } from '../xr/selection';
 import { closeInfo, LOST_TEXT, sums } from './deal-kit';
@@ -170,6 +171,11 @@ export function DealCard({ o, pipeline, onOpen, onMove }: { o: any; pipeline: an
         </div>
       )}
       {o.status === 'lost' && o.lost_reason && <div className="muted small">{t('Grund: {reason}', { reason: o.lost_reason })}</div>}
+      {o.contact_id && (
+        <button className="btn small deal-chat" onClick={(e) => (e.stopPropagation(), void openConversationOf(o.contact_id, navigate))} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {/* i18n-ignore */}Conversar
+        </button>
+      )}
       <MoveMenu what={t('Deal „{name}“', { name: o.name })} current={o.stage_id} targets={pipeline.stages.map((st: any) => ({ id: st.id, label: st.name }))} onMove={(stage) => onMove(stage, o.id)} />
     </div>
   );

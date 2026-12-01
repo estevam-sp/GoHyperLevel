@@ -1,16 +1,12 @@
 import { useEffect, useState, type ComponentType } from 'react';
-import { api } from '../api';
-import { leftDemo } from '../demo';
-import { AboutLink } from '../pages/About';
 import { Icon, type IconName } from '../icons';
 import { Later, lazyPages } from '../lazy';
 import { ChatBadge } from '../pages/collab-badge';
 import { ProjectSwitcher, toggleFav, useFavs } from '../nav';
 import { useT } from '../i18n';
-import { LanguageMenu } from '../i18n/LanguageMenu';
 import { peersByRoute, usePresence } from '../presence/store';
 import type { Session } from '../session';
-import { BASE, act, navigate } from '../ui';
+import { BASE, navigate } from '../ui';
 import { useSizeClass } from '../ios/viewport';
 import { luminance } from './color';
 import { modeTokens } from './css';
@@ -178,13 +174,7 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
     onPointerEnter: (e: React.PointerEvent) => rail && setFly({ route: r, label, ...anchor(e.currentTarget) }),
     onFocus: (e: React.FocusEvent) => rail && setFly({ route: r, label, ...anchor(e.currentTarget) }),
   });
-  const logout = async () => {
-    await act(() => api.post('/api/auth/logout'));
-    leftDemo();
-    location.href = BASE;
-  };
   const toggleLabel = rail ? t('Seitenleiste erweitern (Strg B)') : t('Seitenleiste verkleinern (Strg B)');
-  const initial = (session.user.name || '?').slice(0, 1).toUpperCase();
 
   return (
     // On phones the open menu is a drawer over the page: a dialog that keeps the keyboard until it closes (main.tsx).
@@ -212,6 +202,7 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
       <Later>
         <FocusEnter />
       </Later>
+      <div className="side-project-foot"><ProjectSwitcher /></div>
       <nav>
         {favs.length > 0 && (
           <div className="nav-favs" data-tour="nav-favs">
@@ -336,46 +327,6 @@ export function Sidebar({ session, cur, route, open, entries, childrenOf, preloa
           </button>
         </div>
       ) : null}
-      <div className="side-project-foot"><ProjectSwitcher /></div>
-      <div className="foot" data-tour="account">
-        {rail ? (
-          <>
-            <span className="side-avatar" title={session.user.name} {...tipFor(session.user.name)}>
-              {initial}
-            </span>
-            <button className="side-iconbtn" onClick={() => navigate('settings/appearance')} aria-label={t('Darstellung')} {...tipFor(t('Darstellung'))}>
-              <Icon name="palette" size={17} />
-            </button>
-            <LanguageMenu tip={tipFor} />
-            <button className="side-iconbtn" onClick={() => void logout()} aria-label={t('Abmelden')} {...tipFor(t('Abmelden'))}>
-              <Icon name="logout" size={17} />
-            </button>
-          </>
-        ) : (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="side-foot-name" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {session.user.name}
-              </span>
-              <LanguageMenu />
-              <button className="side-iconbtn" onClick={() => navigate('settings/appearance')} aria-label={t('Darstellung anpassen')} title={t('Darstellung anpassen')} data-tour="nav-appearance">
-                <Icon name="palette" size={17} />
-              </button>
-            </div>
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                void logout();
-              }}
-            >
-              {t('Abmelden')}
-            </a>
-            <br />
-            <AboutLink />
-          </>
-        )}
-      </div>
       {tip && !fly && (
         <div className="rail-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
           {tip.label}
