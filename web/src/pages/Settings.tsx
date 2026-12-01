@@ -368,14 +368,20 @@ function CustomFields() {
   );
 }
 
+// i18n-ignore texto fixo em português (fork da agência)
+const INVITE_TXT = { title: 'Usuário criado – envie o acesso', copy: 'Copiar mensagem', hint: 'O sistema não envia e-mail de convite (nenhum servidor de e-mail conectado). Copie a mensagem abaixo e mande por WhatsApp ou e-mail.' };
+
 function Team() {
   const t = useT('settings');
   const session = useSession();
   const users = useLoad(() => api.get<any[]>('/api/users'), []);
   const [edit, setEdit] = useState<any>(null);
+  const [invite, setInvite] = useState<{ email: string; password: string; name: string } | null>(null);
   const save = async () => {
+    const wasNew = !edit.id;
     const r = await act(() => (edit.id ? api.patch(`/api/users/${edit.id}`, edit) : api.post('/api/users', edit)), t('Gespeichert'));
     if (r) {
+      if (wasNew) setInvite({ email: edit.email, password: edit.password, name: edit.name });
       setEdit(null);
       users.reload();
     }
@@ -420,6 +426,15 @@ function Team() {
           </tbody>
         </table>
       </div>
+      {invite && (() => {
+        const msg = `Olá${invite.name ? ', ' + invite.name : ''}! Seu acesso ao Fôlego CRM está pronto.\n\nEndereço: ${window.location.origin}/app\nE-mail: ${invite.email}\nSenha: ${invite.password}\n\nRecomendamos trocar a senha no primeiro acesso (Meu perfil).`;
+        return (
+          <Modal title={INVITE_TXT.title} onClose={() => setInvite(null)} footer={<button className="btn" onClick={() => { void navigator.clipboard?.writeText(msg); }}>{INVITE_TXT.copy}</button>}>
+            <p className="muted small">{INVITE_TXT.hint}</p>
+            <textarea readOnly value={msg} rows={8} style={{ width: '100%' }} onFocus={(e) => e.currentTarget.select()} />
+          </Modal>
+        );
+      })()}
       {edit && (
         <Modal title={edit.id ? t('Benutzer bearbeiten') : t('Neuer Benutzer')} onClose={() => setEdit(null)} footer={<button className="btn" onClick={save}>{t('Speichern')}</button>}>
           {!edit.id && (
