@@ -51,6 +51,7 @@ import { projectsModule } from './projects.js';
 import { emailImportModule } from './email-import.js';
 import { mcpModule } from './mcp.js';
 import { languageModule } from './language.js';
+import { uiTranslationsModule } from './ui-translations.js';
 import { presenceModule } from './presence.js';
 import { rootFilesModule } from './root-files.js';
 import { landingModule } from './landing.js';
@@ -781,6 +782,7 @@ export const MODULES: Module[] = [
   customValuesModule,
   // UI language per person (Accept-Language as the default, user.lang in /api/me) – docs/translating.md.
   languageModule,
+  uiTranslationsModule,
   // Live-Zusammenarbeit überall: who of the team is on which page, "saved here", live cursors – live state only (docs/collaboration.md).
   presenceModule,
   // HighLevel parity: tag colours and categories (chips everywhere tags show, snapshot part `tag_meta`) – docs/api.md.

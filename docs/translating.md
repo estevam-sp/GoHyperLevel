@@ -71,6 +71,8 @@ The server side lives in `server/modules/language.ts`:
 | `GET /api/language` | public | `{ lang, locales }` – the language `Accept-Language` asks for (weights honoured), German when none matches |
 | `GET /api/me/language` | user | `{ lang, auto, locales }` – the saved choice (or `null`) and the `Accept-Language` pick |
 | `PUT /api/me/language` | user | `{ lang: "de" \| "en" \| null }` – `null` follows the browser again |
+| `GET /api/ui-translations` | user | `{ entries }` – fork dictionary of fixed German texts → Portuguese (`web/src/i18n/dom.ts`) |
+| `PUT /api/ui-translations` | admin | `{ entries }` – merges texts translated in an admin's browser into the shared dictionary |
 
 `GET /api/me` carries `user.lang`, so the app starts in the right language without another request. The column
 `users.lang` is added by the module's own migration.

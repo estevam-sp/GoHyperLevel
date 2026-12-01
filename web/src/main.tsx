@@ -620,3 +620,6 @@ createRoot(document.getElementById('root')!).render(
     <MountFlag />
   </RootBoundary>,
 );
+
+// Fork da agência: traduz em tempo de execução os textos fixos que ainda estão em alemão (src/i18n/dom.ts).
+void import('./i18n/dom').then((m) => m.startDomTranslate());

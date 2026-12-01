@@ -22,7 +22,7 @@ function Positions({ deal, onLock }: { deal: any; onLock: (locked: boolean) => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
   if (!data || !rows) return <Spinner />;
-  const cur = deal.currency || 'EUR';
+  const cur = deal.currency || 'BRL';
   const save = async () => {
     const r = await act(() => api.put(`/api/opportunities/${deal.id}/lines`, { lines: rows.map((l) => fromDraft(l)) }), rows.length ? 'Positionen gespeichert – der Dealwert folgt' : 'Positionen entfernt');
     if (r) lines.setData(r);
