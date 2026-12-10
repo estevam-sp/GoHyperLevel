@@ -23,9 +23,9 @@ const MODE_KEY = 'pghl.wf-editor';
 export function useEditorMode(): [EditorMode, (m: EditorMode) => void] {
   const [mode, setMode] = useState<EditorMode>(() => {
     try {
-      return localStorage.getItem(MODE_KEY) === 'canvas' ? 'canvas' : 'list';
+      return localStorage.getItem(MODE_KEY) === 'list' ? 'list' : 'canvas'; // Fork: o canvas é o padrão
     } catch {
-      return 'list';
+      return 'canvas';
     }
   });
   const set = useCallback((m: EditorMode) => {
