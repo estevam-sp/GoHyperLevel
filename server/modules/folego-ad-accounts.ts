@@ -5,8 +5,9 @@ import { parseJson } from '../core/db.js';
 import { bad, notFound, str, type Ctx } from '../core/http.js';
 import { ymdInTz } from '../core/time.js';
 import { id, now } from '../core/util.js';
-import { discover, metaApi } from '../services/ads-meta.js';
+import { metaApi } from '../services/ads-meta.js';
 import { META_ADS_VERSION, fetcherOf } from '../services/ads-store.js';
+import { allAdAccounts } from './folego-meta-accounts.js';
 import { collectTotals, linkedMeta, periodOf, recipientOf, type Totals } from './folego-wa-report.js';
 
 /** Colunas que o painel sabe mostrar. */
@@ -108,8 +109,7 @@ export const folegoAdAccountsModule: Module = {
       const linked = linkedMeta(app, ctx.locationId);
       if (!linked.token) return { linked: '', token: '', accounts: [] as { id: string; name: string; business: string }[] };
       if (!isAdmin(ctx)) return { linked: linked.account, token: linked.token, accounts: linked.account ? [{ id: linked.account, name: linked.name || linked.account, business: '' }] : [] };
-      const found = await discover(metaApi(fetcherOf(app), META_ADS_VERSION, linked.token, 20_000));
-      return { linked: linked.account, token: linked.token, accounts: found.ad_accounts.map((a) => ({ id: a.id, name: a.name, business: a.business })) };
+      return { linked: linked.account, token: linked.token, accounts: await allAdAccounts(app, linked.token) };
     };
 
     const prefsOf = (loc: string) => {

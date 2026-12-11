@@ -6,7 +6,8 @@ import { parseJson } from '../core/db.js';
 import { bad, html, notFound, redirect, str, type Ctx, type RawResult } from '../core/http.js';
 import { ymdInTz } from '../core/time.js';
 import { hashPassword, id, now, token, verifyPassword } from '../core/util.js';
-import { discover, metaApi } from '../services/ads-meta.js';
+import { metaApi } from '../services/ads-meta.js';
+import { allAdAccounts } from './folego-meta-accounts.js';
 import { META_ADS_VERSION, fetcherOf } from '../services/ads-store.js';
 import { METRICS, collectCampaigns, formatters, linkedMeta, metaGet, periodOf, rowFromMeta, totalsOf, type CampaignRow, type Totals } from './folego-wa-report.js';
 
@@ -362,8 +363,7 @@ export const folegoClientDashModule: Module = {
       const linked = linkedMeta(app, ctx.locationId);
       if (!linked.token) return { accounts: [] };
       if (ctx.user?.role !== 'admin') return { accounts: linked.account ? [{ id: linked.account, name: linked.name || linked.account }] : [] };
-      const found = await discover(metaApi(fetcherOf(app), META_ADS_VERSION, linked.token, 20_000));
-      return { accounts: found.ad_accounts.map((a) => ({ id: a.id, name: a.business ? `${a.name} · ${a.business}` : a.name })) };
+      return { accounts: (await allAdAccounts(app, linked.token)).map((a) => ({ id: a.id, name: a.business ? `${a.name} · ${a.business}` : a.name })) };
     });
     router.post('/api/settings/dashboards', 'location', (ctx) => {
       const c = clean(ctx);

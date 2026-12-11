@@ -5,7 +5,8 @@ import { parseJson } from '../core/db.js';
 import { bad, notFound, str, type Ctx } from '../core/http.js';
 import { ymdInTz, zonedToUtc } from '../core/time.js';
 import { id, now } from '../core/util.js';
-import { discover, metaApi } from '../services/ads-meta.js';
+import { metaApi } from '../services/ads-meta.js';
+import { allAdAccounts } from './folego-meta-accounts.js';
 import { mapMetaRow } from '../services/ads.js';
 import { META_ADS_VERSION, fetcherOf, loadConnection, metaCreds } from '../services/ads-store.js';
 
@@ -314,8 +315,7 @@ export const folegoWaReportModule: Module = {
       if (!linked.token) return { linked: '', accounts: [] };
       const own = linked.account ? [{ id: linked.account, name: linked.name || linked.account }] : [];
       if (ctx.user?.role !== 'admin') return { linked: linked.account, accounts: own };
-      const found = await discover(metaApi(fetcherOf(app), META_ADS_VERSION, linked.token, 20_000));
-      return { linked: linked.account, accounts: found.ad_accounts.map((a) => ({ id: a.id, name: a.business ? `${a.name} · ${a.business}` : a.name })) };
+      return { linked: linked.account, accounts: (await allAdAccounts(app, linked.token)).map((a) => ({ id: a.id, name: a.business ? `${a.name} · ${a.business}` : a.name })) };
     });
     router.post('/api/settings/wa-reports', 'location', (ctx) => {
       const c = clean(ctx);

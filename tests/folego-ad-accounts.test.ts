@@ -74,3 +74,23 @@ describe('painel e aviso', () => {
     t.close();
   });
 });
+
+describe('lista de contas', () => {
+  it('segue as páginas e inclui as contas de clientes do Business Manager', async () => {
+    const { allAdAccounts } = await import('../server/modules/folego-meta-accounts.js');
+    const t = await startTestApp();
+    await t.setup();
+    t.app.services.adsFetch = (async (url: string) => {
+      if (url.includes('me/adaccounts')) {
+        return new Response(JSON.stringify(url.includes('after=c1') ? { data: [{ account_id: '2', name: 'Segunda' }] } : { data: [{ account_id: '1', name: 'Primeira' }], paging: { cursors: { after: 'c1' }, next: 'x' } }));
+      }
+      if (url.includes('me/businesses')) return new Response(JSON.stringify({ data: [{ id: '9', name: 'BM Fôlego' }] }));
+      if (url.includes('9/client_ad_accounts')) return new Response(JSON.stringify({ data: [{ account_id: 'act_3', name: 'Cliente BM' }] }));
+      return new Response(JSON.stringify({ data: [] }));
+    }) as typeof fetch;
+    const list = await allAdAccounts(t.app, 'tok');
+    expect(list.map((a) => a.id).sort()).toEqual(['1', '2', '3']);
+    expect(list.find((a) => a.id === '3')!.business).toBe('BM Fôlego');
+    t.close();
+  });
+});
