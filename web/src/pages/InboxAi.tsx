@@ -18,8 +18,8 @@ type WaAi = ReturnType<typeof useWaAi>;
 export function AiSwitch({ ai }: { ai: WaAi }) {
   const on = !!ai.state?.active;
   return (
-    <button type="button" role="switch" aria-checked={on} className={`cv-ai${on ? ' on' : ''}`} onClick={() => ai.set(!on)} title="A IA responde as mensagens de WhatsApp desta conversa">
-      <span className="cv-ai-dot" /> {on ? 'IA ativa' : 'IA desligada'} <span className="cv-ai-knob" />
+    <button type="button" role="switch" aria-checked={on} className={`ci-ai${on ? ' on' : ''}`} onClick={() => ai.set(!on)} title="A IA responde as mensagens de WhatsApp desta conversa">
+      <span className="ci-ai-dot" /> {on ? 'IA ativa' : 'IA desligada'} <span className="ci-ai-knob" />
     </button>
   );
 }
@@ -27,12 +27,12 @@ export function AiSwitch({ ai }: { ai: WaAi }) {
 export function AiStrip({ ai }: { ai: WaAi }) {
   if (ai.state?.active)
     return (
-      <div className="cv-strip on">
-        <span className="cv-ai-dot" /> IA respondendo
+      <div className="ci-strip on">
+        <span className="ci-ai-dot" /> IA respondendo
         <button type="button" onClick={() => ai.set(false)}>
           Assumir
         </button>
       </div>
     );
-  return ai.state?.reason ? <div className="cv-strip">IA desligada: {ai.state.reason}</div> : null;
+  return ai.state?.reason ? <div className="ci-strip">IA desligada: {ai.state.reason}</div> : null;
 }

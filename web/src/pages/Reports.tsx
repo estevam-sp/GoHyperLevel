@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FolegoWaReports } from './FolegoWaReports'; // Fork
 import { api, d as day, dt } from '../api';
 import { Badge, Empty, Field, Input, Modal, PageHead, Select, Spinner, act, confirmAsk, navigate, useLoad } from '../ui';
 import { Icon } from '../icons';
@@ -290,8 +291,13 @@ export function Reports({ path }: { path: string[] }) {
             <Icon name={icon as any} size={15} /> {t(label)}
           </button>
         ))}
+        <button className={tab === 'whatsapp' ? 'on' : ''} onClick={() => navigate('reports/whatsapp')}>
+          <Icon name="whatsapp" size={15} /> WhatsApp
+        </button>
       </div>
-      {error ? (
+      {tab === 'whatsapp' ? (
+        <FolegoWaReports />
+      ) : error ? (
         <p className="rpt-error">{error}</p>
       ) : !meta ? (
         <Spinner />

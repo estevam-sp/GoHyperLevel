@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FolegoPipelineStats } from './FolegoPipelineStats'; // Fork
 import { ElsewhereHint } from './AgencyLists';
 import { api, name } from '../api';
 import { CanvasPin } from '../canvas/pin';
@@ -324,6 +325,7 @@ export function Opportunities() {
           + {t('Opportunity')}
         </button>
       </PageHead>
+      <FolegoPipelineStats pipelineId={pipeline.id} version={opps.data} />
       {mode === 'board' && (
         <div className="row" style={{ marginBottom: 12, alignItems: 'center' }}>
           <Tabs tabs={[['open', t('Offen')], ['won', t('Gewonnen')], ['lost', t('Verloren')], ['all', t('Alle')]]} value={status} onChange={setStatus} />

@@ -5,6 +5,7 @@ import type { Plugin } from 'vite';
 import { UI_PT } from '../web/src/i18n/ui-pt.js';
 import { UI_PT_EXTRA } from '../web/src/i18n/ui-pt-extra.js';
 import { UI_PT_SCREENS } from '../web/src/i18n/ui-pt-screens.js';
+import { UI_PT_FULL } from '../web/src/i18n/ui-pt-full.js';
 
 const ATTRS = new Set(['placeholder', 'title', 'aria-label', 'alt', 'label', 'sub', 'hint', 'addLabel']);
 const PROPS = new Set(['label', 'title', 'sub', 'hint', 'help', 'placeholder', 'desc', 'description', 'summary', 'addLabel']);
@@ -44,7 +45,7 @@ export function uiTexts(code: string, file: string): UiText[] {
 }
 
 export function ptUiPlugin(): Plugin {
-  const dict = new Map(Object.entries({ ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA }).map(([k, v]) => [norm(k), v]));
+  const dict = new Map(Object.entries({ ...UI_PT_FULL, ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA }).map(([k, v]) => [norm(k), v]));
   return {
     name: 'folego-pt-ui',
     enforce: 'pre',

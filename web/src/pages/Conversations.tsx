@@ -164,25 +164,25 @@ export function Conversations({ initial }: { initial?: string }) {
       <div className={`inbox${tx ? ' tx' : ''}${sel ? ' has-sel' : ''}`} data-tour="inbox">
         {tx && <ViewRail value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
         <div className="list" data-tour="inbox-list">
-          <div className="cv-head" data-tour="inbox-filters" ref={searchRef}>
-            <div className="cv-title">
+          <div className="ci-head" data-tour="inbox-filters" ref={searchRef}>
+            <div className="ci-title">
               <h1>{t('Konversationen')}</h1>
-              {rows.length > 0 && <span className="cv-count">{rows.length}</span>}
-              <span className="cv-grow" />
+              {rows.length > 0 && <span className="ci-count">{rows.length}</span>}
+              <span className="ci-grow" />
               {tx && (
-                <button type="button" className="cv-icon" data-tour="inbox-availability" onClick={() => setTeam('me')} aria-label="Minha disponibilidade" /* i18n-ignore */ title="Minha disponibilidade">
+                <button type="button" className="ci-icon" data-tour="inbox-availability" onClick={() => setTeam('me')} aria-label="Minha disponibilidade" /* i18n-ignore */ title="Minha disponibilidade">
                   <Icon name="calendars" size={15} />
                 </button>
               )}
               {tx && can(session, 'settings') && (
-                <button type="button" className="cv-icon" data-tour="inbox-settings" onClick={() => setTeam('rules')} aria-label={t('Team & Regeln')} title={t('Team & Regeln')}>
+                <button type="button" className="ci-icon" data-tour="inbox-settings" onClick={() => setTeam('rules')} aria-label={t('Team & Regeln')} title={t('Team & Regeln')}>
                   <Icon name="settings" size={16} />
                 </button>
               )}
               <StartConversation onOpen={(id) => (setSel(id), list.reload())} />
             </div>
             <Input value={q} onChange={setQ} placeholder={t('Suchen…')} aria-label={t('Konversationen durchsuchen')} />
-            <div className="cv-filters">
+            <div className="ci-filters">
               {tx && <ViewSelect value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
               <span data-tour="tab-unread" style={{ display: 'contents' }}>
                 <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Status">
@@ -228,29 +228,29 @@ export function Conversations({ initial }: { initial?: string }) {
                     <input type="checkbox" checked={checked.has(c.id)} onChange={() => toggle(c.id)} aria-label={t('{name} auswählen', { name: name(c) })} />
                   </label>
                 )}
-                <div className="cv-row">
+                <div className="ci-row">
                   <WaAvatar label={name(c)} />
-                  <div className="cv-main">
-                    <div className="cv-line">
+                  <div className="ci-main">
+                    <div className="ci-line">
                       <strong className="conv-name">
                         {c.starred ? '★ ' : ''}
                         {name(c)}
                       </strong>
-                      {c.unread > 0 && <span className="cv-unread">{c.unread}</span>}
-                      <span className="cv-time">{ago(c.last_message_at)}</span>
+                      {c.unread > 0 && <span className="ci-unread">{c.unread}</span>}
+                      <span className="ci-time">{ago(c.last_message_at)}</span>
                     </div>
                     <div className="prev">{c.last_message}</div>
                     <MailBadges row={c} />
                     {(c.stage || c.contact_tags?.length > 0 || c.wa_number_label) && (
-                      <div className="cv-chips">
-                        {c.stage && <span className="cv-chip stage">{c.stage}</span>}
+                      <div className="ci-chips">
+                        {c.stage && <span className="ci-chip stage">{c.stage}</span>}
                         {c.contact_tags?.slice(0, 2).map((x: string) => (
-                          <span key={x} className="cv-chip">
+                          <span key={x} className="ci-chip">
                             {x}
                           </span>
                         ))}
                         {c.wa_number_label && (
-                          <span className="cv-chip cv-wa" title={c.wa_number_label}>
+                          <span className="ci-chip ci-wa" title={c.wa_number_label}>
                             <WaLogo /> {c.wa_number_label}
                           </span>
                         )}
@@ -270,7 +270,7 @@ export function Conversations({ initial }: { initial?: string }) {
             <Empty>{t('Konversation wählen.')}</Empty>
           ) : (
             <>
-              <div className="wa-head cv-top">
+              <div className="wa-head ci-top">
                 {/* Narrow windows show the list or the conversation, one at a time (web/src/ios/ios.css). */}
                 <button className="btn small secondary inbox-back" onClick={() => setSel('')} aria-label={t('Zurück zur Liste')}>
                   ‹ {t('Liste')}
@@ -284,12 +284,12 @@ export function Conversations({ initial }: { initial?: string }) {
                     {thread.data.contact.phone || thread.data.contact.email} {thread.data.contact.dnd ? <Badge tone="red">DND</Badge> : null}
                   </div>
                 </div>
-                {row?.stage && <span className="cv-chip stage">{row.stage}</span>}
+                {row?.stage && <span className="ci-chip stage">{row.stage}</span>}
                 {thread.data.contact.phone && <AiSwitch ai={ai} />}
                 <button type="button" className="conv-ficha" onClick={() => setLead(thread.data.contact.id)}>
                   <Icon name="contacts" size={14} /> Ficha do lead {/* i18n-ignore */}
                 </button>
-                <details className="cv-menu" key={sel}>
+                <details className="ci-menu" key={sel}>
                   {/* i18n-ignore */}
                   <summary aria-label="Mais opções">⋯</summary>
                   <div>

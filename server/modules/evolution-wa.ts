@@ -184,6 +184,20 @@ export const evolutionWaModule: Module = {
     const numberOf = (loc: string, nid: string) => db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE location_id = ? AND id = ?', loc, nid);
     const connected = (loc: string) => numbersOf(loc).filter((n) => n.status === 'open');
     const numberOut = (n: EvoNumber) => ({ id: n.id, label: n.label, phone: n.phone, status: n.status, last_error: n.last_error, last_webhook_at: n.last_webhook_at });
+    // Envio avulso (relatórios agendados): número ou grupo, sem criar contato nem conversa.
+    app.services.evoSend = async (numberId: string, to: string, text: string) => {
+      const n = db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE id = ?', numberId);
+      if (!n) throw bad('Número de envio não encontrado');
+      if (n.status !== 'open') throw bad(`O número “${n.label}” está desconectado (Configurações → Canais)`);
+      await evo('POST', `/message/sendText/${n.instance}`, { number: to, text });
+    };
+    app.services.evoGroups = async (numberId: string): Promise<{ id: string; name: string }[]> => {
+      const n = db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE id = ?', numberId);
+      if (!n || n.status !== 'open') return [];
+      const list = await evo<any>('GET', `/group/fetchAllGroups/${n.instance}?getParticipants=false`, undefined, 45_000);
+      return (Array.isArray(list) ? list : []).filter((g) => String(g?.id ?? '').endsWith('@g.us')).map((g) => ({ id: String(g.id), name: String(g.subject ?? g.id).slice(0, 120) }));
+    };
+
     const setStatus = (nid: string, status: EvoNumber['status'], phone?: string) => db.run('UPDATE evo_numbers SET status = ?, phone = COALESCE(NULLIF(?, \'\'), phone), last_error = CASE WHEN ? = \'open\' THEN NULL ELSE last_error END WHERE id = ?', status, phone ?? '', status, nid);
     const noteError = (nid: string, msg: string | null) => db.run('UPDATE evo_numbers SET last_error = ? WHERE id = ?', msg ? msg.slice(0, 400) : null, nid);
 

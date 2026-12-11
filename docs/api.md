@@ -982,3 +982,7 @@ Registry of AI connections for every text and media provider – endpoints, pres
 - `GET` / `POST /api/settings/meta/folego-pages` – lista as Páginas do login da Meta (sem tokens) e conecta a escolhida a Messenger/Instagram.
 
 - `GET /api/conversations/wa-numbers` – números de WhatsApp (QR) conectados; `GET /api/conversations?wa_number=<id>` lista só as conversas daquele número.
+
+- `GET` / `POST /api/settings/wa-reports`, `PUT` / `DELETE /api/settings/wa-reports/:id`, `POST /api/settings/wa-reports/:id/send`, `POST /api/settings/wa-reports/preview`, `GET /api/settings/wa-reports/groups?number_id=` – relatório das campanhas de anúncios enviado por WhatsApp em horário marcado.
+
+- `GET /api/folego/pipeline-stats?pipeline_id=` – indicadores do funil (total, conversão, valor em aberto, 1ª resposta, tempo médio).

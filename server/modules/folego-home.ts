@@ -113,6 +113,42 @@ export const folegoHomeModule: Module = {
       };
     });
 
+    /** Indicadores de um funil: total, conversão, valor em aberto, 1ª resposta e tempo médio. */
+    router.get('/api/folego/pipeline-stats', 'location', (ctx) => {
+      const loc = ctx.locationId;
+      const pid = ctx.query.get('pipeline_id') ?? '';
+      const access = resolve(app, ctx);
+      const os = part(access, 'deals', 'o');
+      const deals = db.all<any>(`SELECT o.contact_id, o.value, o.status, o.created_at, o.updated_at, o.closed_at FROM opportunities o WHERE o.location_id = ? AND o.pipeline_id = ?${os.sql}`, loc, pid, ...os.params);
+      const now = Date.now();
+      const open = deals.filter((d) => d.status === 'open');
+      const age = deals.map((d) => ((d.status === 'open' ? now : Date.parse(d.closed_at || d.updated_at)) - Date.parse(d.created_at)) / 864e5);
+      // 1ª resposta: da primeira mensagem do lead até a primeira nossa depois dela.
+      const mine = new Set(deals.filter((d) => seen(access, d)).map((d) => d.contact_id));
+      const waits = db
+        .all<{ contact_id: string; first_in: string; first_out: string | null }>(
+          `SELECT f.contact_id, f.first_in, (SELECT MIN(m.created_at) FROM messages m WHERE m.location_id = ? AND m.contact_id = f.contact_id AND m.direction = 'out' AND m.status != 'failed' AND m.created_at >= f.first_in) AS first_out
+           FROM (SELECT contact_id, MIN(created_at) AS first_in FROM messages WHERE location_id = ? AND direction = 'in' AND contact_id IN (SELECT contact_id FROM opportunities WHERE pipeline_id = ?) GROUP BY contact_id) f`,
+          loc,
+          loc,
+          pid,
+        )
+        .filter((r) => r.first_out && mine.has(r.contact_id))
+        .map((r) => (Date.parse(r.first_out!) - Date.parse(r.first_in)) / 60_000)
+        .sort((a, b) => a - b);
+      const won = deals.filter((d) => d.status === 'won').length;
+      return {
+        total: deals.length,
+        open: open.length,
+        won,
+        conversion: deals.length ? Math.round((won / deals.length) * 100) : null,
+        potential: access?.hidden.deals.has('value') ? null : open.reduce((a, d) => a + Number(d.value || 0), 0),
+        response_minutes: waits.length ? waits[Math.floor((waits.length - 1) / 2)] : null,
+        answered: waits.length,
+        age_days: age.length ? Math.round(age.reduce((a, b) => a + b, 0) / age.length) : null,
+      };
+    });
+
     /** Compromissos e tarefas de um mês (YYYY-MM), já no dia local da subconta. */
     router.get('/api/folego/agenda', 'location', (ctx) => {
       const loc = ctx.locationId;
