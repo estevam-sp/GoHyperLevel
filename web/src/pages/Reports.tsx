@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FolegoClientDash } from './FolegoClientDash'; // Fork
 import { FolegoWaReports } from './FolegoWaReports'; // Fork
+import { FolegoAccounts } from './FolegoAccounts'; // Fork
 import { api, d as day, dt } from '../api';
 import { Badge, Empty, Field, Input, Modal, PageHead, Select, Spinner, act, confirmAsk, navigate, useLoad } from '../ui';
 import { Icon } from '../icons';
@@ -292,6 +293,9 @@ export function Reports({ path }: { path: string[] }) {
             <Icon name={icon as any} size={15} /> {t(label)}
           </button>
         ))}
+        <button className={tab === 'contas' ? 'on' : ''} onClick={() => navigate('reports/contas')}>
+          <Icon name="dashboard" size={15} /> {'Contas de anúncios' /* i18n-ignore */}
+        </button>
         <button className={tab === 'whatsapp' ? 'on' : ''} onClick={() => navigate('reports/whatsapp')}>
           <Icon name="whatsapp" size={15} /> WhatsApp
         </button>
@@ -299,7 +303,9 @@ export function Reports({ path }: { path: string[] }) {
           <Icon name="dashboard" size={15} /> {'Dashboard do cliente' /* i18n-ignore */}
         </button>
       </div>
-      {tab === 'cliente' ? (
+      {tab === 'contas' ? (
+        <FolegoAccounts />
+      ) : tab === 'cliente' ? (
         <FolegoClientDash />
       ) : tab === 'whatsapp' ? (
         <FolegoWaReports />

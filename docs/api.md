@@ -988,3 +988,5 @@ Registry of AI connections for every text and media provider – endpoints, pres
 - `GET /api/folego/pipeline-stats?pipeline_id=` – indicadores do funil (total, conversão, valor em aberto, 1ª resposta, tempo médio).
 
 - `GET` / `POST /api/settings/dashboards`, `PUT` / `DELETE /api/settings/dashboards/:id`, `POST /api/settings/dashboards/:id/new-link`, `GET /api/settings/dashboards/accounts` – dashboards de campanhas por cliente; a página pública (só leitura, senha opcional) fica em `GET` / `POST /painel/:token`.
+- `GET /api/folego/accounts-panel?period=`, `PUT /api/folego/accounts-panel/prefs` – painel com todas as contas de anúncios (saldo e métricas à escolha); as contas e colunas mostradas ficam salvas por subconta.
+- `GET` / `POST /api/folego/balance-alerts`, `PUT` / `DELETE /api/folego/balance-alerts/:id`, `POST /api/folego/balance-alerts/:id/test` – aviso por WhatsApp quando o saldo pré-pago de uma conta chega ao valor definido.

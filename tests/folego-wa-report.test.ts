@@ -80,6 +80,8 @@ describe('com a Meta simulada, sem trocar o relatório de anúncios', () => {
   });
 });
 
+const t_views = (a: Awaited<ReturnType<typeof startTestApp>>) => Number(a.app.db.get('SELECT views FROM folego_dashboards')!.views);
+
 describe('dashboard do cliente', () => {
   it('link público só com a senha, só números, e o link vai na mensagem', async () => {
     const { saveConnection } = await import('../server/services/ads-store.js');
@@ -90,10 +92,12 @@ describe('dashboard do cliente', () => {
     saveConnection(app.app, loc, 'meta', { config: { ad_account_id: '111' }, secrets: { token: 'tok' } });
     app.app.services.adsFetch = (async (url: string) => {
       const date = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+      if (url.includes('ids=')) return new Response(JSON.stringify({ '77': { creative: { thumbnail_url: 'https://img.example/c.jpg' } } }));
+      if (url.includes('level%22%3A') || url.includes('level=ad')) return new Response(JSON.stringify({ data: [{ ad_id: '77', ad_name: 'Criativo <i>1</i>', adset_id: '5', adset_name: 'Conjunto A', spend: '50.00', impressions: '100', clicks: '4', account_currency: 'BRL', date_start: date, actions: [{ action_type: 'lead', value: '3' }] }] }));
       if (url.includes('/campaigns?')) return new Response(JSON.stringify({ data: [{ id: '9', name: '<b>Ativa</b>', daily_budget: '3000' }] }));
       return new Response(JSON.stringify({ data: [{ campaign_id: '9', campaign_name: '<script>x</script>', spend: '50.00', impressions: '100', clicks: '4', account_currency: 'BRL', date_start: date }] }));
     }) as typeof fetch;
-    const d = (await app.api.post('/api/settings/dashboards', { name: 'Cliente X', metrics: ['spend', 'clicks'], sections: ['funnel', 'chart', 'active', 'table'], password: 'segredo1' })).data;
+    const d = (await app.api.post('/api/settings/dashboards', { name: 'Cliente X', metrics: ['spend', 'clicks'], sections: ['funnel', 'chart', 'active', 'table', 'creatives'], password: 'segredo1' })).data;
     const path = new URL(d.url).pathname;
     const url = `${app.base}${path}`;
     const locked = await (await fetch(url)).text();
@@ -107,6 +111,15 @@ describe('dashboard do cliente', () => {
     expect(page).toContain('50,00');
     expect(page).toContain('Campanhas ativas agora (1)');
     expect(page).not.toContain('<script>');
+    expect(page).toContain('Meta Ads');
+    expect(page).toContain('/brand/folego-logo-white.svg');
+    expect(page).toContain('Conjunto A');
+    expect(page).toContain('https://img.example/c.jpg');
+    expect(page).toContain('★ Destaque');
+    expect(page).not.toContain('<i>1</i>');
+    const again = await fetch(url, { headers: { cookie: ok.headers.get('set-cookie')!.split(';')[0], 'x-partial': '1' } });
+    expect(again.headers.get('content-security-policy')).toMatch(/script-src 'nonce-/);
+    expect(t_views(app)).toBe(1);
     expect(page).not.toContain('<b>Ativa</b>');
     const preview = await app.api.post('/api/settings/wa-reports/preview', { number_id: 'n1', recipients: '11 98929-4147', metrics: ['spend'], dashboard_id: d.id });
     expect(preview.data.text).toContain(path);

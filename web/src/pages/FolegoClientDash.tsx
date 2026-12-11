@@ -5,7 +5,7 @@ import { api, dt } from '../api';
 import { Check, Empty, Field, Input, Modal, Select, Spinner, act, confirmAsk, toast, useLoad } from '../ui';
 
 const PERIODS: [string, string][] = [['7d', 'Últimos 7 dias'], ['14d', 'Últimos 14 dias'], ['30d', 'Últimos 30 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado']];
-const BLANK = { name: '', account_id: '', account_name: '', metrics: ['spend', 'conversations', 'cost_conversation', 'leads', 'cpl', 'impressions', 'clicks'], sections: ['funnel', 'chart', 'active', 'table'], pipeline_id: '', period: '30d', intro: '', password: '', remove_password: false };
+const BLANK = { name: '', account_id: '', account_name: '', metrics: ['spend', 'conversations', 'cost_conversation', 'leads', 'cpl', 'impressions', 'clicks'], sections: ['funnel', 'chart', 'active', 'table', 'creatives'], pipeline_id: '', period: '30d', intro: '', password: '', remove_password: false };
 
 export function FolegoClientDash() {
   const data = useLoad(() => api.get<any>('/api/settings/dashboards'), []);

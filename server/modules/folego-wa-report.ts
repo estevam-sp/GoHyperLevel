@@ -116,7 +116,7 @@ export const rowFromMeta = (row: any) => {
   return { id: m.campaign_id, name: m.campaign_name || m.campaign_id, date: m.date, currency: m.currency, spend_cents: m.spend_cents, impressions: m.impressions, clicks: m.clicks, conversations: conversationsOf(row.actions), leads: m.leads, sales: 0, revenue_cents: 0 };
 };
 
-export type CampaignRow = Omit<ReturnType<typeof rowFromMeta>, 'date'>;
+export type CampaignRow = Omit<ReturnType<typeof rowFromMeta>, 'date'> & { platform?: string };
 
 /** Totais por campanha da conta escolhida ('' = a ligada). Vendas, receita, leads do CRM e Google só valem para a ligada. */
 export async function collectCampaigns(app: App, loc: string, accountId: string, from: string, to: string) {
@@ -124,7 +124,7 @@ export async function collectCampaigns(app: App, loc: string, accountId: string,
   const account = accountId || linked.account;
   const own = account === linked.account;
   let rows: CampaignRow[] = [];
-  if (linked.token && account) rows = (await metaGet(app, linked.token, account, 'insights', { level: 'campaign', fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency', time_range: JSON.stringify({ since: from, until: to }), limit: '500' })).map(rowFromMeta);
+  if (linked.token && account) rows = (await metaGet(app, linked.token, account, 'insights', { level: 'campaign', fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency', time_range: JSON.stringify({ since: from, until: to }), limit: '500' })).map((x) => ({ ...rowFromMeta(x), platform: 'meta' }));
   if (own) {
     const days = Math.round((Date.now() - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
     for (const p of ['meta', 'google']) await app.services.adsSync?.(loc, p, days).catch(() => {});
@@ -132,11 +132,17 @@ export async function collectCampaigns(app: App, loc: string, accountId: string,
       const crm = { sales: r.deals_won ?? 0, revenue_cents: r.revenue_cents ?? 0 };
       const hit = r.platform === 'meta' && rows.find((x) => x.id === String(r.campaign_id));
       if (hit) Object.assign(hit, crm, { leads: r.crm_leads || hit.leads });
-      else if (r.platform === 'google') rows.push({ id: String(r.campaign_id), name: String(r.campaign_name || r.campaign_id), currency: r.currency, spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, conversations: 0, leads: r.crm_leads || r.platform_leads, ...crm });
+      else if (r.platform === 'google') rows.push({ id: String(r.campaign_id), name: String(r.campaign_name || r.campaign_id), currency: r.currency, spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, conversations: 0, leads: r.crm_leads || r.platform_leads, platform: 'google', ...crm });
     }
   }
   rows = rows.filter((r) => r.spend_cents || r.impressions).sort((a, b) => b.spend_cents - a.spend_cents);
   return { rows, linked, account, own };
+}
+
+/** Totais da conta inteira no período (sem vendas do CRM). */
+export async function collectTotals(app: App, token: string, account: string, from: string, to: string): Promise<Totals> {
+  const rows = (await metaGet(app, token, account, 'insights', { level: 'account', fields: 'spend,impressions,clicks,actions,account_currency', time_range: JSON.stringify({ since: from, until: to }), limit: '5' })).map(rowFromMeta);
+  return totalsOf(rows);
 }
 
 export function totalsOf(rows: Totals[]): Totals {
