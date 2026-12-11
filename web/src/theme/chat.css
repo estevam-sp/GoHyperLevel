@@ -314,3 +314,18 @@ html .inbox.tx .msgs { padding-inline: max(20px, calc((100% - 980px) / 2)); }
 .kcard .deal-chat { margin-top: 8px; width: 100%; justify-content: center; border-radius: 999px; }
 html .topbar { position: relative; z-index: 40; }
 .user-pop { background: var(--panel); }
+
+/* Fork: nome do lead abre a ficha em pop-up */
+.conv-lead { padding: 0; border: 0; background: transparent; color: var(--brand-text, var(--brand)); font: inherit; cursor: pointer; }
+.conv-lead:hover { text-decoration: underline; }
+.conv-ficha { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--brand-text, var(--brand)); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.conv-ficha:hover { border-color: var(--brand); }
+/* a nota interna flutua no canto do topo: abre espaço para o botão da ficha */
+html .inbox .thread .tx-notebar:not(.open) { right: 170px; }
+
+/* o seletor de projeto fica centralizado no menu (a largura de 100% somava com a margem e estourava à direita) */
+.side .side-project-foot { padding: 4px 12px 10px; }
+.side .side-project-foot .switcher { width: auto; margin: 0; }
+/* a barra de rolagem do menu ocupava 10px só à direita e desalinhava tudo: escondida (a rolagem continua) */
+html body .side { scrollbar-width: none; }
+html body .side::-webkit-scrollbar { width: 0; }

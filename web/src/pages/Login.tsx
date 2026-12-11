@@ -7,7 +7,8 @@ import { Field, Input } from '../ui';
 import { Later, lazyPages } from '../lazy';
 import { ProviderIcon } from '../provider-icon';
 import { resolveDark, usePrefs } from '../theme/store';
-import { PRODUCT_ICON } from '../theme/brand-icon';
+import { FOLEGO_LOGO, FOLEGO_LOGO_WHITE, PRODUCT_ICON } from '../theme/brand-icon';
+import { LoginShowcase } from './LoginShowcase'; // Fork Fôlego
 import { serverText, useT } from '../i18n';
 import { LanguageLinks } from '../i18n/LanguageMenu';
 
@@ -65,12 +66,15 @@ function Shell({ branding, title, text, children }: { branding: Branding; title:
   const dark = resolveDark(usePrefs().mode);
   const logo = (dark ? branding.logo_dark_url : '') || branding.logo_url;
   const mark = (dark ? branding.mark_dark_url : '') || branding.mark_url;
+  // Fork Fôlego: sem logo próprio (a agência) a página é dividida, com a vitrine da Fôlego; domínio de cliente com marca própria fica como antes.
+  const agency = !(branding.logo_url || branding.logo_dark_url || branding.mark_url || branding.mark_dark_url);
   return (
-    <div className="login">
+    <div className={agency ? 'login fl' : 'login'}>
       <div className="card login-card">
+        {agency && <img className="fl-logo" src={dark ? FOLEGO_LOGO_WHITE : FOLEGO_LOGO} alt={branding.name} />}
         <div className="login-head">
           {/* no wide logo: the uploaded square mark, else the HyperLevel icon (as in the sidebar) – never an initial */}
-          {logo ? (
+          {agency ? null : logo ? (
             <img src={logo} alt={branding.name} className="login-logo" />
           ) : (
             <img src={mark || PRODUCT_ICON} alt={branding.name} className="login-icon" width={52} height={52} />
@@ -86,6 +90,7 @@ function Shell({ branding, title, text, children }: { branding: Branding; title:
         )}
         <LanguageLinks />
       </div>
+      {agency && <LoginShowcase />}
     </div>
   );
 }
@@ -367,7 +372,7 @@ export function LoginPage({ needsSetup, onDone, branding, hint }: { needsSetup: 
   return (
     <Shell
       branding={branding}
-      title={needsSetup ? t('Willkommen') : branding.login_title || t('Anmelden bei {name}', { name: branding.name })}
+      title={needsSetup ? t('Willkommen') : branding.login_title || (branding.logo_url || branding.mark_url ? t('Anmelden bei {name}', { name: branding.name }) : t('Anmelden'))}
       text={needsSetup ? t('Lege dein Admin-Konto und deine Firma an.') : hint || branding.login_text || t('Melde dich an, wie es dir am liebsten ist.')}
     >
       {!m && <div className="spinner" style={{ margin: '16px auto' }} />}

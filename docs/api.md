@@ -973,3 +973,9 @@ Workflow action `agent_run` `{agent_id, prompt, target: log|note|field, field: c
 
 
 Registry of AI connections for every text and media provider – endpoints, presets, routing and `app.services.aiConnections` in [docs/ai-providers.md](ai-providers.md#for-developers). The personal subscription sign-in (`/api/ai-subscriptions/*`, MCP tool `ghl_ai_providers`) is listed there too.
+
+## Fork Fôlego
+
+- `GET /api/folego/home?days=30` – painel inicial: indicadores com comparação, séries, tarefas, funil e origens. Respeita as regras de acesso a registros.
+- `GET /api/folego/agenda?month=AAAA-MM` (`/api/folego`) – compromissos e tarefas do mês, no dia local da subconta.
+- `GET` / `PUT /api/wa-ai/:id` – IA por conversa de WhatsApp (desligada por padrão).

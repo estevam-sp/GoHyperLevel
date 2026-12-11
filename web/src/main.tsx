@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState, type ComponentType, type ReactN
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import './theme/theme.css';
+import './theme/folego-type.css'; // Fork Fôlego
 import { api, currentLocation, name, setLocation } from './api';
 import { BASE, ConfirmHost, Toasts, navigate, useFocusLayer, useRoute } from './ui';
 // UI language (docs/translating.md): German texts are the message ids; the English catalogs are chunks of their own.
@@ -260,7 +261,7 @@ function Search() {
   const deals: any[] = dealsOn ? (res?.opportunities ?? []) : [];
   return (
     <div className="search" data-tour="search">
-      <input placeholder={contactsOn && dealsOn ? t('Suchen: Kontakte, Deals…') : contactsOn ? t('Suchen: Kontakte…') : t('Suchen: Deals…')} aria-label={t('Suchen')} value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setRes(undefined), 200)} />
+      <input name="busca-global" autoComplete="off" placeholder={contactsOn && dealsOn ? t('Suchen: Kontakte, Deals…') : contactsOn ? t('Suchen: Kontakte…') : t('Suchen: Deals…')} aria-label={t('Suchen')} value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setRes(undefined), 200)} />
       {res && contacts.length + deals.length > 0 && (
         <div className="results">
           {contacts.map((c: any) => (

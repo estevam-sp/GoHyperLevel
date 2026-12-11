@@ -45,7 +45,10 @@ function LeadsChart({ data, days, today }: { data: { day: string; n: number }[];
   );
 }
 
-export function Dashboard() {
+// Fork Fôlego: o painel em uso é o FolegoHome; o original fica aqui para facilitar o merge com o upstream.
+export { FolegoHome as Dashboard } from './FolegoHome';
+
+export function UpstreamDashboard() {
   const t = useT('dashboard');
   const [days, setDays] = useState('30');
   const { data, loading } = useLoad(() => api.get(`/api/dashboard?days=${days}`), [days]);

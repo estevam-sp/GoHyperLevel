@@ -10,6 +10,7 @@ import { contactsModule } from './contacts.js';
 import { conversationsModule } from './conversations.js';
 import { coreModule } from './core.js';
 import { dashboardModule } from './dashboard.js';
+import { folegoHomeModule } from './folego-home.js';
 import { formsModule } from './forms.js';
 import { formLibraryModule } from './form-library.js';
 import { formAnalyticsModule } from './form-analytics.js';
@@ -82,6 +83,7 @@ import { systemHealthModule } from './system-health.js';
 import { perfIndexesModule } from './perf-indexes.js';
 import { metaChannelsModule } from './meta-channels.js';
 import { evolutionWaModule } from './evolution-wa.js';
+import { waAiModule } from './wa-ai.js';
 import { mailSyncModule } from './mail-sync.js';
 import { ghlImportModule } from './ghl-import.js';
 import { paymentsModule } from './payments.js';
@@ -381,6 +383,7 @@ export const MODULES: Module[] = [
   invoiceZugferdModule,
   reputationModule,
   dashboardModule,
+  folegoHomeModule,
   ghlImportModule,
   agencyModule,
   trackingModule,
@@ -410,6 +413,7 @@ export const MODULES: Module[] = [
   aiAssistantModule,
   metaChannelsModule,
   evolutionWaModule,
+  waAiModule,
   stripeModule,
   pushModule,
   telephonyModule,

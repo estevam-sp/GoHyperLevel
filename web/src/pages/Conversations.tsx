@@ -1,29 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, channelIcon } from '../icons';
 import { api, ago, dt, msgStatus, name } from '../api';
-import { act, Badge, confirmAsk, Empty, Input, Link, PageHead, pressable, Spinner, Tabs, toast, useLoad } from '../ui';
+import { act, Badge, confirmAsk, Empty, Input, pressable, Spinner, toast, useLoad } from '../ui';
 import { useSession, can } from '../session';
 import { fmtTime } from '../i18n';
 import { MsgTicks, WaAvatar, dayLabel } from './WaChat';
 import { useT } from '../i18n';
 import { lazyPages } from '../lazy';
 import { Composer } from './Contacts';
-import { AiComposerAddon, AiPanel, isBotMessage } from './AiAssistant';
-import { ChannelFilter, ChannelIcon, MessageMedia, useMetaComposer } from './MetaInbox';
-import { CallButton, CallInfo } from './Calls';
+import { AiComposerAddon, isBotMessage } from './AiAssistant';
+import { ChannelIcon, MessageMedia, useMetaComposer } from './MetaInbox';
+import { CallInfo } from './Calls';
 import { messageText } from './EmailBuilder';
 import { MailEngagement } from './MailEngagement';
-import { TicketFromConversation } from './Tickets';
-import { SpamButton } from './InboxSpam';
 import { InboxFilters, inboxFilterQs, type InboxFilterValue } from './InboxFilters';
 import { MailBadges, MailMessageExtras, MailThreadPanel, MailboxBar } from './Mailboxes';
 import { publishSelection } from '../xr/selection';
 import { DRAFT_CHANNELS, DraftBubbleActions, pendingDraft } from './MsgDrafts';
 import { Slot } from '../slots';
 import { StartConversation } from './ConvStart';
-import { BulkBar, CollisionBanner, type FeedItem, NoteComposer, RowMeta, ShortcutHelp, ThreadBar, TimelineEntry, ViewRail, ViewSelect, initialView, mergeFeed, rememberView, useInboxShortcuts, useTeamInbox } from './TeamInboxKit';
+import { LeadModal } from './LeadModal';
+import { AiStrip, AiSwitch, useWaAi } from './InboxAi';
+import './inbox-clean.css';
+import { BulkBar, CollisionBanner, type FeedItem, NoteComposer, ShortcutHelp, ThreadBar, TimelineEntry, ViewRail, ViewSelect, initialView, mergeFeed, rememberView, useInboxShortcuts, useTeamInbox } from './TeamInboxKit';
 
 const { TeamInboxModal } = lazyPages(() => import('./TeamInboxSettings'), 'TeamInboxModal');
+
+/** Fecha o menu ⋯ depois de escolher um item. */
+const closeMenu = (e: { currentTarget: HTMLElement }) => e.currentTarget.closest('details')?.removeAttribute('open');
 
 export function Conversations({ initial }: { initial?: string }) {
   const t = useT('inbox');
@@ -32,6 +36,7 @@ export function Conversations({ initial }: { initial?: string }) {
   const setView = (v: string) => (setViewState(v), rememberView(v), setChecked(new Set()));
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [help, setHelp] = useState(false);
+  const [lead, setLead] = useState(''); // Fork: ficha do lead em pop-up
   const [team, setTeam] = useState<'' | 'rules' | 'me'>('');
   const [noteKey, setNoteKey] = useState(0);
   const [snoozeKey, setSnoozeKey] = useState(0);
@@ -44,6 +49,8 @@ export function Conversations({ initial }: { initial?: string }) {
   const [sel, setSel] = useState(initial ?? '');
   const list = useLoad(() => api.get<any[]>(`/api/conversations?filter=${filter}&channel=${channel}&q=${encodeURIComponent(q)}${view !== 'all' ? `&view=${view}` : ''}${mbx.mailbox ? `&mailbox=${encodeURIComponent(mbx.mailbox)}&folder=${mbx.folder}` : ''}${inboxFilterQs(xf)}`), [filter, channel, q, mbx.mailbox, mbx.folder, view, inboxFilterQs(xf)]);
   const thread = useLoad(() => (sel ? api.get(`/api/conversations/${sel}/messages`) : Promise.resolve(null)), [sel]);
+  const ai = useWaAi(sel, thread.data?.messages.length);
+  const [bar, setBar] = useState(false); // Fork: barra de atendimento fica no menu "⋯"
   const meta = useMetaComposer(thread.data?.contact, thread.data?.messages);
   const draft = pendingDraft(thread.data?.messages);
   // Arbeitsfläche: the contact panel follows the open conversation (no-op elsewhere).
@@ -52,6 +59,7 @@ export function Conversations({ initial }: { initial?: string }) {
   const inbox = useTeamInbox(sel, list.reload, thread.reload);
   const tx = inbox.enabled && inbox.meta ? inbox.meta : null;
   const rows = list.data ?? [];
+  const row = rows.find((c) => c.id === sel);
   const toggle = (id: string) => setChecked((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : new Set([...c, id])));
   const quick = async (fn: () => Promise<unknown>) => {
     if (await act(fn)) inbox.refresh();
@@ -144,34 +152,52 @@ export function Conversations({ initial }: { initial?: string }) {
 
   return (
     <>
-      <PageHead title={t('Konversationen')} sub={t('Alle Kanäle aller Kontakte an einem Ort')}>
-        <StartConversation onOpen={(id) => (setSel(id), list.reload())} />
-        {tx && (
-          <>
-            <button className="tx-btn" data-tour="inbox-availability" onClick={() => setTeam('me')}>
-              <Icon name="vacation" size={16} /> {t('Meine Verfügbarkeit')}
-            </button>
-            <button className="tx-btn tx-keys-btn" onClick={() => setHelp(true)} aria-label={t('Tastaturkürzel')} title={t('Tastaturkürzel (?)')}>
-              <Icon name="keypad" size={16} /> {t('Kürzel')}
-            </button>
-            {can(session, 'settings') && (
-              <button className="tx-btn" data-tour="inbox-settings" onClick={() => setTeam('rules')}>
-                <Icon name="settings" size={16} /> {t('Team & Regeln')}
-              </button>
-            )}
-          </>
-        )}
-      </PageHead>
       <div className={`inbox${tx ? ' tx' : ''}${sel ? ' has-sel' : ''}`} data-tour="inbox">
         {tx && <ViewRail value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
         <div className="list" data-tour="inbox-list">
-          <div style={{ padding: 10, borderBottom: '1px solid var(--line)' }} data-tour="inbox-filters" ref={searchRef}>
+          <div className="cv-head" data-tour="inbox-filters" ref={searchRef}>
+            <div className="cv-title">
+              <h1>{t('Konversationen')}</h1>
+              {rows.length > 0 && <span className="cv-count">{rows.length}</span>}
+              <span className="cv-grow" />
+              {tx && (
+                <button type="button" className="cv-icon" data-tour="inbox-availability" onClick={() => setTeam('me')} aria-label="Minha disponibilidade" /* i18n-ignore */ title="Minha disponibilidade">
+                  <Icon name="calendars" size={15} />
+                </button>
+              )}
+              {tx && can(session, 'settings') && (
+                <button type="button" className="cv-icon" data-tour="inbox-settings" onClick={() => setTeam('rules')} aria-label={t('Team & Regeln')} title={t('Team & Regeln')}>
+                  <Icon name="settings" size={16} />
+                </button>
+              )}
+              <StartConversation onOpen={(id) => (setSel(id), list.reload())} />
+            </div>
             <Input value={q} onChange={setQ} placeholder={t('Suchen…')} aria-label={t('Konversationen durchsuchen')} />
-            {tx && <ViewSelect value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
-            <Tabs tabs={[['all', t('Alle')], ['unread', t('Neu')], ['starred', '★'], ['drafts', t('Entwürfe')], ['spam', t('Spam')]]} value={filter} onChange={setFilter} />
-            <ChannelFilter value={channel} onChange={setChannel} />
+            <div className="cv-filters">
+              {tx && <ViewSelect value={view} onChange={setView} counts={inbox.counts} meta={tx} />}
+              <span data-tour="tab-unread" style={{ display: 'contents' }}>
+                <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Status">
+                <option value="all">Status{/* i18n-ignore */}</option>
+                <option value="unread">{t('Neu')}</option>
+                <option value="starred">★</option>
+                <option value="drafts">{t('Entwürfe')}</option>
+                <option value="spam">{t('Spam')}</option>
+              </select>
+              </span>
+              {/* i18n-ignore */}
+              <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Canal">
+                <option value="">Canais{/* i18n-ignore */}</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram</option>
+                <option value="messenger">Messenger</option>
+                {/* i18n-ignore */}
+                <option value="email">E-mail</option>
+                <option value="sms">SMS</option>
+                <option value="chat">Chat{/* i18n-ignore */}</option>
+              </select>
+              <InboxFilters value={xf} onChange={setXf} q={q} onOpen={setSel} />
+            </div>
             <MailboxBar mailbox={mbx.mailbox} folder={mbx.folder} onChange={(mailbox, folder) => setMbx({ mailbox, folder })} />
-            <InboxFilters value={xf} onChange={setXf} q={q} onOpen={setSel} />
           </div>
           {list.loading && !list.data ? (
             <Spinner />
@@ -183,25 +209,30 @@ export function Conversations({ initial }: { initial?: string }) {
                     <input type="checkbox" checked={checked.has(c.id)} onChange={() => toggle(c.id)} aria-label={t('{name} auswählen', { name: name(c) })} />
                   </label>
                 )}
-                <div className="tx-item-body">
-                <div className="wa-row">
-                <WaAvatar label={name(c)} />
-                <div className="wa-main">
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong className="conv-name">
-                    {c.last_channel && <ChannelIcon channel={c.last_channel} />}
-                    {c.starred ? '★ ' : ''}
-                    {name(c)}
-                  </strong>
-                  <span className="muted small">{ago(c.last_message_at)}</span>
-                </div>
-                <div className="prev">
-                  {c.unread > 0 && <Badge tone="blue">{c.unread}</Badge>} {c.last_message}
-                </div>
-                <MailBadges row={c} />
-                {tx && <RowMeta c={c} />}
-                </div>
-                </div>
+                <div className="cv-row">
+                  <WaAvatar label={name(c)} />
+                  <div className="cv-main">
+                    <div className="cv-line">
+                      <strong className="conv-name">
+                        {c.starred ? '★ ' : ''}
+                        {name(c)}
+                      </strong>
+                      {c.unread > 0 && <span className="cv-unread">{c.unread}</span>}
+                      <span className="cv-time">{ago(c.last_message_at)}</span>
+                    </div>
+                    <div className="prev">{c.last_message}</div>
+                    <MailBadges row={c} />
+                    {(c.stage || c.contact_tags?.length > 0) && (
+                      <div className="cv-chips">
+                        {c.stage && <span className="cv-chip stage">{c.stage}</span>}
+                        {c.contact_tags?.slice(0, 2).map((x: string) => (
+                          <span key={x} className="cv-chip">
+                            {x}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             ))
@@ -215,48 +246,61 @@ export function Conversations({ initial }: { initial?: string }) {
             <Empty>{t('Konversation wählen.')}</Empty>
           ) : (
             <>
-              <div className="wa-head row">
+              <div className="wa-head cv-top">
                 {/* Narrow windows show the list or the conversation, one at a time (web/src/ios/ios.css). */}
                 <button className="btn small secondary inbox-back" onClick={() => setSel('')} aria-label={t('Zurück zur Liste')}>
                   ‹ {t('Liste')}
                 </button>
-                <WaAvatar label={name(thread.data.contact)} size={40} />
+                <WaAvatar label={name(thread.data.contact)} size={42} />
                 <div className="grow">
-                  <Link to={`contacts/${thread.data.contact.id}`}>
+                  <button type="button" className="conv-lead" onClick={() => setLead(thread.data.contact.id)}>
                     <strong>{name(thread.data.contact)}</strong>
-                  </Link>
+                  </button>
                   <div className="muted small">
-                    {thread.data.contact.email} {thread.data.contact.phone} {thread.data.contact.dnd ? <Badge tone="red">DND</Badge> : null}
-                    {(() => {
-                      // Fork: de qual número / canal vem a conversa (a origem da última mensagem: "WhatsApp · Número 1")
-                      const last = [...thread.data.messages].reverse().find((m: any) => String(m.source ?? '').includes(' · '));
-                      const via = last ? String(last.source).split(' · ').slice(-1)[0] : '';
-                      return last ? (
-                        <span className="conv-via" title={String(last.source)}>
-                          <ChannelIcon channel={last.channel} /> {via || last.channel}
-                        </span>
-                      ) : null;
-                    })()}
+                    {thread.data.contact.phone || thread.data.contact.email} {thread.data.contact.dnd ? <Badge tone="red">DND</Badge> : null}
                   </div>
                 </div>
-                <CallButton contactId={thread.data.contact.id} phone={thread.data.contact.phone} onStarted={thread.reload} />
-                <TicketFromConversation key={sel} conversationId={sel} contact={thread.data.contact} />
-                <SpamButton key={`spam-${thread.data.contact.id}`} contactId={thread.data.contact.id} onChanged={() => (thread.reload(), list.reload())} />
-                <button
-                  className="btn small secondary"
-                  onClick={async () => {
-                    await api.patch(`/api/conversations/${sel}`, { starred: !thread.data.conversation.starred });
-                    thread.reload();
-                    list.reload();
-                  }}
-                >
-                  {thread.data.conversation.starred ? `★ ${t('Markiert')}` : `☆ ${t('Markieren')}`}
+                {row?.stage && <span className="cv-chip stage">{row.stage}</span>}
+                {(() => {
+                  // Fork: de qual número / canal vem a conversa (a origem da última mensagem: "WhatsApp · Número 1")
+                  const last = [...thread.data.messages].reverse().find((m: any) => String(m.source ?? '').includes(' · '));
+                  return last ? (
+                    <span className="conv-via" title={String(last.source)}>
+                      <ChannelIcon channel={last.channel} /> {String(last.source).split(' · ').slice(-1)[0]}
+                    </span>
+                  ) : null;
+                })()}
+                {thread.data.contact.phone && <AiSwitch ai={ai} />}
+                <button type="button" className="conv-ficha" onClick={() => setLead(thread.data.contact.id)}>
+                  <Icon name="contacts" size={14} /> Ficha do lead {/* i18n-ignore */}
                 </button>
-                <button className="btn small secondary" onClick={async () => (await api.patch(`/api/conversations/${sel}`, { unread: true }), setSel(''), list.reload())}>
-                  {t('Ungelesen')}
-                </button>
+                <details className="cv-menu" key={sel}>
+                  {/* i18n-ignore */}
+                  <summary aria-label="Mais opções">⋯</summary>
+                  <div>
+                    {tx && (
+                      <button type="button" onClick={(e) => (closeMenu(e), setBar(!bar))}>
+                        {bar ? 'Esconder atendimento' : 'Responsável e status'} {/* i18n-ignore */}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        closeMenu(e);
+                        await api.patch(`/api/conversations/${sel}`, { starred: !thread.data.conversation.starred });
+                        thread.reload();
+                        list.reload();
+                      }}
+                    >
+                      {thread.data.conversation.starred ? `★ ${t('Markiert')}` : `☆ ${t('Markieren')}`}
+                    </button>
+                    <button type="button" onClick={async (e) => (closeMenu(e), await api.patch(`/api/conversations/${sel}`, { unread: true }), setSel(''), list.reload())}>
+                      {t('Ungelesen')}
+                    </button>
+                  </div>
+                </details>
               </div>
-              {tx && inbox.state && <ThreadBar convId={sel} st={inbox.state} meta={tx} onChanged={inbox.refresh} snoozeKey={snoozeKey} />}
+              {tx && bar && inbox.state && <ThreadBar convId={sel} st={inbox.state} meta={tx} onChanged={inbox.refresh} snoozeKey={snoozeKey} />}
               <div className="msgs" ref={box} tabIndex={0} role="log" aria-label={t('Nachrichtenverlauf')}>
                 {(() => {
                   let lastDay = '';
@@ -278,6 +322,7 @@ export function Conversations({ initial }: { initial?: string }) {
               {tx && inbox.state && <NoteComposer convId={sel} people={tx.people} me={tx.me} focusKey={noteKey} onSaved={inbox.refresh} />}
               <MailThreadPanel conversationId={sel} contact={thread.data.contact} messages={thread.data.messages} onChanged={() => (thread.reload(), list.reload())} />
               {tx && <CollisionBanner viewers={inbox.viewers} />}
+              <AiStrip ai={ai} />
               {meta.ready && (
                 <div onInput={tx ? inbox.typing : undefined} className="tx-composer-wrap">
                 <Composer
@@ -297,8 +342,8 @@ export function Conversations({ initial }: { initial?: string }) {
             </>
           )}
         </div>
-        {sel && thread.data && <AiPanel conversationId={sel} refreshKey={thread.data.messages.length} />}
       </div>
+      {lead && <LeadModal contactId={lead} onClose={() => (setLead(''), thread.reload())} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {team && <TeamInboxModal tab={team === 'me' ? 'people' : 'assign'} onClose={() => (setTeam(''), inbox.refresh())} />}
     </>

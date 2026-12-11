@@ -12,7 +12,9 @@ export async function startDomTranslate(): Promise<void> {
   const { UI_PT } = await import('./ui-pt');
   const { GERMAN_WORDS } = await import('./german-words');
   const dict = new Map<string, string>();
-  for (const [k, v] of Object.entries(UI_PT)) dict.set(norm(k), v);
+  const { UI_PT_EXTRA } = await import('./ui-pt-extra');
+  const { UI_PT_SCREENS } = await import('./ui-pt-screens');
+  for (const [k, v] of Object.entries({ ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA })) dict.set(norm(k), v);
   // Dicionário compartilhado do servidor (traduzido por um administrador) e cache deste navegador.
   const CACHE = 'folego.ui.pt.v1';
   try {

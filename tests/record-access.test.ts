@@ -49,6 +49,17 @@ describe('record access – own only', () => {
   });
   afterAll(async () => void (await turnOff()));
 
+  it('Fork Fôlego: dashboard, agenda and the conversation AI keep to the person’s records', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    for (const url of ['/api/folego/home?days=365', `/api/folego/agenda?month=${month}`]) {
+      const res = await r.alice('GET', url);
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain(MARK);
+    }
+    expect((await r.alice('GET', `/api/wa-ai/${r.rec.conversation_b}`)).status).toBe(404);
+    expect((await r.alice('PUT', `/api/wa-ai/${r.rec.conversation_b}`, { active: false })).status).toBe(404);
+  });
+
   it('lists only the person’s own records (unassigned ones stay visible: the pool)', async () => {
     const c = await r.alice('GET', '/api/contacts?limit=100');
     expect(names(c.data.contacts, 'first_name')).toEqual(['AlphaKontakt', 'Niemand']);

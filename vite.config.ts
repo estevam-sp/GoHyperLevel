@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { iosHeadPlugin } from './scripts/vite-ios-head';
+import { folegoWeights } from './scripts/vite-folego-weights'; // Fork Fôlego
+import { ptUiPlugin } from './scripts/vite-pt-ui'; // Fork Fôlego
 
 type ModuleInfo = { importedIds: readonly string[] } | null;
 const ENTRY = fileURLToPath(new URL('./web/src/main.tsx', import.meta.url)).replace(/\\/g, '/');
@@ -49,7 +51,8 @@ function manualChunks(id: string, { getModuleInfo }: { getModuleInfo: (id: strin
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), iosHeadPlugin()],
+  css: { postcss: { plugins: [folegoWeights] } },
+  plugins: [ptUiPlugin(), react(), iosHeadPlugin()],
   build: {
     outDir: '../dist-web',
     emptyOutDir: true,

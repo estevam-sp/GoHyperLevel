@@ -1,0 +1,10 @@
+/* Fork Fôlego: tipografia da marca – Helvetica Neue, títulos finos e justos. O :not(#_) só aumenta a precedência. */
+html body, html body :is(button, input, select, textarea) { font-family: 'Helvetica Neue', Helvetica, 'Nimbus Sans', 'Liberation Sans', Arial, sans-serif; }
+html body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+html body h1:not(#_) { font-weight: 400; letter-spacing: -.035em; }
+html body :is(h2, h3, h4):not(#_) { font-weight: 400; letter-spacing: -.015em; }
+html body :is(.stat .stat-value, .fh-num strong):not(#_) { font-weight: 400; letter-spacing: -.035em; }
+html body :is(strong, b, th, label):not(#_) { font-weight: 500; }
+/* a palavra em destaque nas chamadas continua forte */
+html body :is(.fh-hero-text h1, .fl-copy h2) em { font-weight: 600; }

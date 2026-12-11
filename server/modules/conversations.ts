@@ -56,12 +56,22 @@ export const conversationsModule: Module = {
       for (const f of (app.services.conversationFilters ?? []) as ((ctx: Ctx, where: string[], params: any[]) => void)[]) f(ctx, where, params);
       const rows = db.all(
         `SELECT v.*, c.first_name, c.last_name, c.email, c.phone, c.dnd,
-           (SELECT m.channel FROM messages m WHERE m.conversation_id = v.id ORDER BY m.created_at DESC LIMIT 1) AS last_channel
+           (SELECT m.channel FROM messages m WHERE m.conversation_id = v.id ORDER BY m.created_at DESC LIMIT 1) AS last_channel,
+           c.tags AS contact_tags,
+           (SELECT json_object('stage', o.stage_id, 'stages', p.stages) FROM opportunities o JOIN pipelines p ON p.id = o.pipeline_id
+             WHERE o.contact_id = v.contact_id AND o.status = 'open' ORDER BY o.updated_at DESC LIMIT 1) AS deal_stage
          FROM conversations v JOIN contacts c ON c.id = v.contact_id
          WHERE ${where.join(' AND ')} ORDER BY v.last_message_at DESC LIMIT ?`,
         ...params,
         clampLimit(ctx.query.get('limit'), 100, 500),
       );
+      // Fork: etiquetas e etapa do funil na própria linha da conversa.
+      for (const r of rows) {
+        const deal = r.deal_stage ? JSON.parse(r.deal_stage) : null;
+        r.stage = deal ? (JSON.parse(deal.stages || '[]').find((x: { id: string }) => x.id === deal.stage)?.name ?? '') : '';
+        r.contact_tags = JSON.parse(r.contact_tags || '[]');
+        delete r.deal_stage;
+      }
       return ((app.services.conversationRows ?? []) as ((ctx: Ctx, rows: any[]) => any[])[]).reduce((r, f) => f(ctx, r), rows);
     });
 

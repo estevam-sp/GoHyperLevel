@@ -1,0 +1,43 @@
+/* Fork Fôlego: ficha do lead em pop-up. Cores vêm do tema. */
+.modal.lead-modal { max-width: 1000px; border-radius: 22px; }
+.lead-modal .modal-head { padding: 14px 28px; }
+.lead-modal .modal-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.lead-modal .modal-body { padding: 24px 28px 28px; }
+.lead-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+.lead-head h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.01em; }
+.lead-head p, .lead-muted { margin: 0; color: var(--muted); }
+.lead-actions { display: flex; gap: 10px; }
+.lead-actions .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.lead-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 22px 0; color: var(--muted); }
+.lead-stages button { flex: 1; min-width: 110px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lead-stages button:hover { border-color: var(--brand); }
+.lead-stages button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.lead-stages button.lead-add { flex: 0; white-space: nowrap; color: var(--brand-text, var(--brand)); }
+.lead-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+.lead-grid aside { display: flex; flex-direction: column; gap: 20px; }
+.lead-card { border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+.lead-card h4 { margin: 0 0 14px; font-size: 15px; }
+.lead-card input:not([type='checkbox']), .lead-card textarea { width: 100%; margin-top: 10px; }
+.lead-card textarea { margin-top: 0; resize: vertical; }
+.lead-card aside .btn, .lead-grid aside .btn { width: 100%; margin-top: 12px; }
+.lead-task { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; cursor: pointer; }
+.lead-task small { display: block; color: var(--muted); }
+.lead-card dl { margin: 0 0 16px; }
+.lead-card dt { font-size: 12px; color: var(--muted); }
+.lead-card dd { margin: 2px 0 14px; overflow-wrap: anywhere; }
+.lead-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.lead-tags span { padding: 2px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text, var(--brand)); font-size: 12px; font-weight: 600; }
+.lead-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0 20px; }
+.lead-bar nav { display: flex; gap: 4px; }
+.lead-bar nav button { padding: 6px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lead-bar nav button.on { background: var(--brand-soft); color: var(--brand-text, var(--brand)); }
+.lead-time { list-style: none; margin: 0; padding: 0; }
+.lead-time li { position: relative; display: flex; gap: 14px; padding-bottom: 22px; }
+.lead-time li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--line); }
+.lead-time .dot { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-text, var(--brand)); }
+.lead-time li > div { flex: 1; min-width: 0; padding-top: 5px; }
+.lead-time strong { font-weight: 600; }
+.lead-time time { margin-left: 10px; font-size: 12px; color: var(--muted); }
+.lead-time p { margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lead-time .k-note p { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--yellow) 14%, transparent); color: var(--text); }
+@media (max-width: 760px) { .lead-grid { grid-template-columns: 1fr; } .lead-modal .modal-body { padding: 18px; } }
