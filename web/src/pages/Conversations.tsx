@@ -9,7 +9,7 @@ import { useT } from '../i18n';
 import { lazyPages } from '../lazy';
 import { Composer } from './Contacts';
 import { AiComposerAddon, isBotMessage } from './AiAssistant';
-import { ChannelIcon, MessageMedia, useMetaComposer } from './MetaInbox';
+import { MessageMedia, useMetaComposer } from './MetaInbox';
 import { CallInfo } from './Calls';
 import { messageText } from './EmailBuilder';
 import { MailEngagement } from './MailEngagement';
@@ -29,6 +29,13 @@ const { TeamInboxModal } = lazyPages(() => import('./TeamInboxSettings'), 'TeamI
 /** Fecha o menu ⋯ depois de escolher um item. */
 const closeMenu = (e: { currentTarget: HTMLElement }) => e.currentTarget.closest('details')?.removeAttribute('open');
 
+/** Fork: logo do WhatsApp (o ícone do canal é um balão e parece SMS). */
+const WaLogo = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm0 18.15a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.26 8.26 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24s8.24 3.7 8.24 8.24-3.7 8.24-8.24 8.24zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43s.17-.25.25-.41c.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31s-.86.85-.86 2.07.89 2.4 1.01 2.56c.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18s-.22-.16-.47-.28z" />
+  </svg>
+);
+
 export function Conversations({ initial }: { initial?: string }) {
   const t = useT('inbox');
   const session = useSession();
@@ -44,10 +51,12 @@ export function Conversations({ initial }: { initial?: string }) {
   const [filter, setFilter] = useState('all');
   const [channel, setChannel] = useState('');
   const [q, setQ] = useState('');
+  const [waNumber, setWaNumber] = useState(''); // Fork: filtro por número conectado
+  const numbers = useLoad(() => api.get<{ id: string; label: string; phone: string }[]>('/api/conversations/wa-numbers'), []);
   const [mbx, setMbx] = useState({ mailbox: '', folder: '' });
   const [xf, setXf] = useState<InboxFilterValue>({ tag: '', pipeline_id: '', stage_id: '', owner: '' });
   const [sel, setSel] = useState(initial ?? '');
-  const list = useLoad(() => api.get<any[]>(`/api/conversations?filter=${filter}&channel=${channel}&q=${encodeURIComponent(q)}${view !== 'all' ? `&view=${view}` : ''}${mbx.mailbox ? `&mailbox=${encodeURIComponent(mbx.mailbox)}&folder=${mbx.folder}` : ''}${inboxFilterQs(xf)}`), [filter, channel, q, mbx.mailbox, mbx.folder, view, inboxFilterQs(xf)]);
+  const list = useLoad(() => api.get<any[]>(`/api/conversations?filter=${filter}&channel=${channel}&q=${encodeURIComponent(q)}${view !== 'all' ? `&view=${view}` : ''}${mbx.mailbox ? `&mailbox=${encodeURIComponent(mbx.mailbox)}&folder=${mbx.folder}` : ''}${inboxFilterQs(xf)}${waNumber ? `&wa_number=${waNumber}` : ''}`), [waNumber, filter, channel, q, mbx.mailbox, mbx.folder, view, inboxFilterQs(xf)]);
   const thread = useLoad(() => (sel ? api.get(`/api/conversations/${sel}/messages`) : Promise.resolve(null)), [sel]);
   const ai = useWaAi(sel, thread.data?.messages.length);
   const [bar, setBar] = useState(false); // Fork: barra de atendimento fica no menu "⋯"
@@ -195,6 +204,16 @@ export function Conversations({ initial }: { initial?: string }) {
                 <option value="sms">SMS</option>
                 <option value="chat">Chat{/* i18n-ignore */}</option>
               </select>
+              {(numbers.data?.length ?? 0) > 1 && (
+                <select value={waNumber} onChange={(e) => setWaNumber(e.target.value)} aria-label="Número" /* i18n-ignore */>
+                  <option value="">Todos os números{/* i18n-ignore */}</option>
+                  {numbers.data!.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label || n.phone}
+                    </option>
+                  ))}
+                </select>
+              )}
               <InboxFilters value={xf} onChange={setXf} q={q} onOpen={setSel} />
             </div>
             <MailboxBar mailbox={mbx.mailbox} folder={mbx.folder} onChange={(mailbox, folder) => setMbx({ mailbox, folder })} />
@@ -222,7 +241,7 @@ export function Conversations({ initial }: { initial?: string }) {
                     </div>
                     <div className="prev">{c.last_message}</div>
                     <MailBadges row={c} />
-                    {(c.stage || c.contact_tags?.length > 0) && (
+                    {(c.stage || c.contact_tags?.length > 0 || c.wa_number_label) && (
                       <div className="cv-chips">
                         {c.stage && <span className="cv-chip stage">{c.stage}</span>}
                         {c.contact_tags?.slice(0, 2).map((x: string) => (
@@ -230,6 +249,11 @@ export function Conversations({ initial }: { initial?: string }) {
                             {x}
                           </span>
                         ))}
+                        {c.wa_number_label && (
+                          <span className="cv-chip cv-wa" title={c.wa_number_label}>
+                            <WaLogo /> {c.wa_number_label}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
@@ -261,15 +285,6 @@ export function Conversations({ initial }: { initial?: string }) {
                   </div>
                 </div>
                 {row?.stage && <span className="cv-chip stage">{row.stage}</span>}
-                {(() => {
-                  // Fork: de qual número / canal vem a conversa (a origem da última mensagem: "WhatsApp · Número 1")
-                  const last = [...thread.data.messages].reverse().find((m: any) => String(m.source ?? '').includes(' · '));
-                  return last ? (
-                    <span className="conv-via" title={String(last.source)}>
-                      <ChannelIcon channel={last.channel} /> {String(last.source).split(' · ').slice(-1)[0]}
-                    </span>
-                  ) : null;
-                })()}
                 {thread.data.contact.phone && <AiSwitch ai={ai} />}
                 <button type="button" className="conv-ficha" onClick={() => setLead(thread.data.contact.id)}>
                   <Icon name="contacts" size={14} /> Ficha do lead {/* i18n-ignore */}
@@ -278,6 +293,11 @@ export function Conversations({ initial }: { initial?: string }) {
                   {/* i18n-ignore */}
                   <summary aria-label="Mais opções">⋯</summary>
                   <div>
+                    {tx && (
+                      <button type="button" onClick={(e) => (closeMenu(e), setNoteKey((k) => k + 1))}>
+                        Escrever nota interna {/* i18n-ignore */}
+                      </button>
+                    )}
                     {tx && (
                       <button type="button" onClick={(e) => (closeMenu(e), setBar(!bar))}>
                         {bar ? 'Esconder atendimento' : 'Responsável e status'} {/* i18n-ignore */}

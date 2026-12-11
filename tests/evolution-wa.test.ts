@@ -197,6 +197,14 @@ describe('vários números na mesma subconta', () => {
     expect([...calls].reverse().find((x) => x.path.startsWith('/message/sendText/'))!.path).toBe(`/message/sendText/${b.instance}`);
   });
 
+  it('filtra as conversas pelo número', async () => {
+    const all = (await t.api.get('/api/conversations/wa-numbers')).data;
+    const phones = async (nid: string) => (await t.api.get(`/api/conversations?wa_number=${nid}`)).data.map((c: any) => c.phone);
+    expect(await phones(all[1].id)).toEqual(['+5521988880000']);
+    expect((await t.api.get(`/api/conversations?wa_number=${all[1].id}`)).data[0].wa_number_label).toBe(all[1].label);
+    expect(await phones(all[0].id)).not.toContain('+5521988880000');
+  });
+
   it('limita a 6 números e remove a instância ao apagar', async () => {
     for (let i = 3; i <= 6; i++) await addNumber(`Extra ${i}`);
     const over = await t.api.post('/api/settings/evolution/numbers', { label: 'Sétimo' });

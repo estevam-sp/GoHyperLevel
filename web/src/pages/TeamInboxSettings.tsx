@@ -101,7 +101,7 @@ function Rules({ tab }: { tab: string }) {
             <Field label="Neue Konversationen zuweisen" hint="Von Hand: niemand bekommt sie automatisch. Reihum: der Reihe nach. Geringste Auslastung: wer am wenigsten offene hat." tour="inbox-mode">
               <Select value={a.mode} onChange={(v) => edit((d) => (d.assignment.mode = v))} options={[['manual', 'Von Hand'], ['round_robin', 'Reihum (Round Robin)'], ['least_busy', 'Geringste Auslastung']]} />
             </Field>
-            <Field label="Wer ist im Topf?" hint={loaded.data.pool_preview?.length ? `Aktuell ${loaded.data.pool_preview.length} Person${loaded.data.pool_preview.length === 1 ? '' : 'en'}` : undefined}>
+            <Field label="Wer ist im Topf?" hint={loaded.data.pool_preview?.length ? `Atualmente ${loaded.data.pool_preview.length} pessoa${loaded.data.pool_preview.length === 1 ? '' : 's'}` : undefined}>
               <Select value={a.pool} onChange={(v) => edit((d) => (d.assignment.pool = v))} options={[['all', 'Alle mit Zugriff auf Konversationen'], ['team', 'Ein Team'], ['users', 'Bestimmte Personen']]} />
             </Field>
           </div>

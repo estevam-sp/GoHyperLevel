@@ -5,6 +5,7 @@ import { parseJson } from '../core/db.js';
 import { HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
 import { id, normalizePhone, now, token } from '../core/util.js';
 import { getContact, logActivity, upsertContact, type Contact } from '../services/contacts.js';
+import { evolutionAd } from './folego-ad-source.js';
 import { getOrCreateConversation } from '../services/messaging.js';
 import { inboundGate } from '../services/inbound-gate.js';
 import { sameSecret, waRecipient, type MetaChannel } from '../services/meta.js';
@@ -533,6 +534,8 @@ export const evolutionWaModule: Module = {
       if (newer) db.run('UPDATE conversations SET unread = unread + 1 WHERE id = ?', conversationId);
       else db.run('UPDATE conversations SET unread = unread + 1, last_message = ?, last_message_at = ? WHERE id = ?', preview(body), msg.created_at, conversationId);
       if (/^\s*(stop|stopp|parar|sair|descadastrar)\s*$/i.test(body)) db.run('UPDATE contacts SET dnd = 1 WHERE id = ?', contact.id);
+      const ad = evolutionAd(data);
+      if (ad) jobs.push(async () => void (await app.services.adSource?.(loc, contact.id, ad)));
       const claim = inboundGate(app, { locationId: loc, contactId: contact.id, channel: 'whatsapp' });
       if (claim) return (claim.archive(conversationId, msg.id), true);
       logActivity(app, loc, contact.id, 'whatsapp.received', `WhatsApp recebido (${n.label})`);
@@ -588,6 +591,32 @@ export const evolutionWaModule: Module = {
       if (!n) throw notFound('Número não encontrado');
       return n;
     };
+
+    // Conversas: filtrar pelo número conectado (quem tem mais de um).
+    router.get('/api/conversations/wa-numbers', 'location', (ctx) => numbersOf(ctx.locationId).map((n) => ({ id: n.id, label: n.label, phone: n.phone })));
+    app.services.conversationFilters = [
+      ...(app.services.conversationFilters ?? []),
+      (ctx: { query: URLSearchParams }, where: string[], params: unknown[]) => {
+        const nid = ctx.query.get('wa_number') ?? '';
+        if (!/^[\w-]{1,64}$/.test(nid)) return;
+        where.push(`(EXISTS (SELECT 1 FROM evo_contacts e WHERE e.location_id = v.location_id AND e.contact_id = v.contact_id AND e.number_id = ?)
+          OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = v.id AND substr(m.external_id, 1, ?) = ?))`);
+        params.push(nid, nid.length + 5, `evo:${nid}:`);
+      },
+    ];
+
+    // Cada linha da lista diz por qual número conectado a conversa anda.
+    app.services.conversationRows = [
+      ...(app.services.conversationRows ?? []),
+      (ctx: { locationId: string }, rows: any[]) => {
+        const labels = new Map(
+          db
+            .all<{ contact_id: string; label: string; phone: string }>('SELECT e.contact_id, n.label, n.phone FROM evo_contacts e JOIN evo_numbers n ON n.id = e.number_id WHERE e.location_id = ?', ctx.locationId)
+            .map((x) => [x.contact_id, x.label || x.phone]),
+        );
+        return rows.map((r) => (labels.has(r.contact_id) ? { ...r, wa_number_label: labels.get(r.contact_id) } : r));
+      },
+    ];
 
     router.get('/api/settings/evolution', 'location', (ctx) => ({ enabled: enabled(), max_numbers: MAX_NUMBERS, numbers: numbersOf(ctx.locationId).map(numberOut) }));
 

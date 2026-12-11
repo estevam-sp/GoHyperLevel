@@ -1,4 +1,5 @@
 import type { Module } from '../core/app.js';
+import { cloudAd } from './folego-ad-source.js'; // Fork
 import { parseJson } from '../core/db.js';
 import { HttpError, bad, notFound, str, text, type Ctx, type RawResult } from '../core/http.js';
 import { render } from '../core/template.js';
@@ -337,6 +338,8 @@ export const metaChannelsModule: Module = {
       const claim = inboundGate(app, { locationId: loc, contactId: contact.id, channel: e.channel });
       if (claim) return (claim.archive(conversationId, msg.id), true);
       logActivity(app, loc, contact.id, `${e.channel}.received`, `${CHANNEL_LABEL[e.channel]}-Nachricht empfangen`);
+      const ad = cloudAd(e.referral); // Fork
+      if (ad) await app.services.adSource?.(loc, contact.id, ad);
       app.events.emit(loc, 'message.inbound', { contactId: contact.id, contact: getContact(app, loc, contact.id), message: msg });
       return true;
     };
@@ -740,6 +743,16 @@ export const metaChannelsModule: Module = {
       const row = { id: id(), location_id: loc, page_id: '', page_name: '', page_token: '', ig_account_id: '', ig_username: '', ...patch, created_at: now(), updated_at: now() };
       db.insert('meta_pages', row);
       return row as Page;
+    };
+
+    // Fork: usado por folego-meta-pick.ts para gravar a página escolhida na lista.
+    app.services.metaSavePage = (loc: string, v: { page_id: string; page_name: string; page_token: string; ig_account_id: string; ig_username: string; app_secret?: string }) => {
+      const a = ensureAccount(loc);
+      const cur = pagesOf(loc).find((p) => p.page_id === v.page_id) ?? pagesOf(loc)[0];
+      const patch = pagePatch(loc, { page_id: v.page_id, ig_account_id: v.ig_account_id, page_token: v.page_token }, cur);
+      writePage(loc, { ...patch, page_name: v.page_name.slice(0, 120), ig_username: v.ig_username.slice(0, 60) }, cur);
+      const secret = !a.app_secret && v.app_secret ? sealSecret(app, v.app_secret) : a.app_secret;
+      db.run('UPDATE meta_accounts SET app_secret = ?, last_error = NULL, updated_at = ? WHERE location_id = ?', secret, now(), loc);
     };
 
     router.put('/api/settings/meta', 'location', (ctx) => {

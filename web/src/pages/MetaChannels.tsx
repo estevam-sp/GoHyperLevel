@@ -5,6 +5,7 @@ import { Badge, CodeBox, Field, Input, MergeHint, Select, Spinner, Textarea, act
 import { MoreFields, ProOnly } from '../areas/fields';
 import { ChannelIcon, TemplatePreview, TemplateSlots } from './MetaInbox';
 import { SignupLink } from '../referrals';
+import { FolegoMetaPicker } from './FolegoMetaPicker'; // Fork Fôlego
 
 /** Einstellungen → Kanäle: WhatsApp Business, Facebook Messenger and Instagram Direct (Meta). */
 
@@ -130,6 +131,9 @@ export function MetaSettings() {
             {d.messenger.page_name ? <>Seite „{d.messenger.page_name}“</> : 'Facebook-Seite'}
             {d.instagram.username ? <> · Instagram @{d.instagram.username}</> : ''}
           </p>
+          <FolegoMetaPicker onSaved={s.reload} />
+          <details>
+            <summary className="muted small">{'Preencher manualmente' /* i18n-ignore */}</summary>
           <Field label="Seiten-ID" hint="Facebook-Seite → Info → Seitentransparenz, oder Meta Business Suite">
             <Input value={f.page_id} onChange={(v) => set({ page_id: v })} placeholder="z. B. 112233445566778" inputMode="numeric" />
           </Field>
@@ -139,6 +143,7 @@ export function MetaSettings() {
           <Field label="Instagram-Konto-ID (optional)" hint="ID des Instagram-Profi-Kontos, das mit der Seite verknüpft ist">
             <Input value={f.ig_account_id} onChange={(v) => set({ ig_account_id: v })} placeholder="z. B. 17841400000000000" inputMode="numeric" />
           </Field>
+          </details>
           <ResultLine r={results.messenger} />
           <ResultLine r={results.instagram} />
           {(d.messenger.configured || d.messenger.page_id) && (

@@ -71,6 +71,8 @@ export interface InboundMessage {
   at: string;
   body: string;
   attachment?: Attachment;
+  /** Fork Fôlego: `referral` de um anúncio Click-to-WhatsApp, como a Meta envia. */
+  referral?: unknown;
 }
 
 export interface StatusUpdate {
@@ -178,7 +180,7 @@ export function parseWebhook(payload: any): MetaEvent[] {
           if (!m?.id || !m.from) continue;
           const { body, attachment } = whatsappBody(m);
           if (!body) continue;
-          out.push({ kind: 'message', channel: 'whatsapp', account, from: String(m.from), name: names.get(String(m.from)) || undefined, externalId: externalId('whatsapp', String(m.id)), at: isoFrom(m.timestamp, 's'), body, attachment });
+          out.push({ kind: 'message', channel: 'whatsapp', account, from: String(m.from), name: names.get(String(m.from)) || undefined, externalId: externalId('whatsapp', String(m.id)), at: isoFrom(m.timestamp, 's'), body, attachment, referral: m.referral });
         }
         for (const s of Array.isArray(v.statuses) ? v.statuses : []) {
           if (!s?.id || !WA_STATUS.includes(s.status)) continue;

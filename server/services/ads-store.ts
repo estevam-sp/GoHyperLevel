@@ -22,6 +22,8 @@ export const GOOGLE_ADS_VERSION = 'v25';
 export const META_SCOPES = ['ads_management', 'ads_read', 'business_management'];
 /** Only asked for when the person wants Lead Ads (instant forms): they need a Page access token and the leads. */
 export const META_LEAD_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_ads', 'pages_manage_metadata', 'leads_retrieval'];
+/** Fork Fôlego: só quando a pessoa quer Messenger/Instagram na caixa de entrada. */
+export const META_MESSAGING_SCOPES = ['pages_show_list', 'pages_manage_metadata', 'pages_messaging', 'instagram_basic', 'instagram_manage_messages'];
 export const GOOGLE_ADS_SCOPE = 'https://www.googleapis.com/auth/adwords';
 
 export const MASK = '••••••';

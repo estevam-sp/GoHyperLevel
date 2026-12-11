@@ -421,5 +421,6 @@ Fork feature, see [evolution-whatsapp.md](evolution-whatsapp.md). Three variable
 - `PGHL_DEFAULT_LOOK` – `folego` applies the Fôlego look (theme, Helvetica, floating sidebar) as the default for every login; an agency admin can still change and save other defaults.
 - `PGHL_EVOLUTION_KEY` – its `AUTHENTICATION_API_KEY`. It stays on the server and is never sent to the browser.
 - `PGHL_EVOLUTION_WEBHOOK_BASE` – the address through which Evolution reaches HyperLevel (`http://gohigh:4700` in Docker; default `PGHL_BASE_URL`).
+- `PGHL_WA_AI_DELAY_MS` – how long the WhatsApp conversation AI waits for further messages before it answers (milliseconds, default `8000`).
 
 The Docker profile `evolution` runs Evolution, Postgres and Redis next to HyperLevel; `scripts/deploy-contabo.sh` sets all of it up on a fresh VPS.

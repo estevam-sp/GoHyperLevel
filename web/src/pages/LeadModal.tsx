@@ -9,7 +9,7 @@ import './LeadModal.css';
 const TXT = {
   title: 'Ficha do lead', full: 'Abrir ficha completa', back: 'Voltar', note: 'Anote algo sobre este lead…', save: 'Salvar nota',
   next: 'Próxima ação', noTask: 'Nada agendado', taskPh: 'Ex.: ligar para o lead', add: 'Agendar', done: 'Concluir',
-  info: 'Dados', phone: 'Telefone', email: 'E-mail', source: 'Origem', value: 'Valor do negócio', tags: 'Tags', stage: 'Etapa do funil',
+  info: 'Dados', phone: 'Telefone', email: 'E-mail', source: 'Origem', ad: 'Anúncio', value: 'Valor do negócio', tags: 'Tags', stage: 'Etapa do funil',
   noDeal: 'Este lead ainda não está no funil.', addDeal: 'Colocar no funil', history: 'Histórico', all: 'Tudo', notes: 'Notas', msgs: 'Mensagens', changes: 'Mudanças',
   empty: 'Nada por aqui ainda.', noteTag: 'Nota', last: 'Última:',
 };
@@ -50,6 +50,8 @@ export function LeadModal({ contactId, onClose }: { contactId: string; onClose: 
   const [show, setShow] = useState<'all' | Kind>('all');
   const c = contact.data;
 
+  // activities vêm da mais nova para a mais antiga: o último anúncio clicado.
+  const ad = (c?.activities ?? []).find((a: any) => a.type === 'ads.message')?.summary.replace('Conversa veio do anúncio ', '');
   const deal = deals.data?.find((o) => o.status === 'open') ?? deals.data?.[0];
   const pipe = pipelines.data?.find((p) => p.id === deal?.pipeline_id) ?? pipelines.data?.[0];
   const open = (c?.tasks ?? []).filter((x: any) => !x.done);
@@ -139,6 +141,12 @@ export function LeadModal({ contactId, onClose }: { contactId: string; onClose: 
                   )}
                   <dt>{TXT.source}</dt>
                   <dd>{c.source || '–'}</dd>
+                  {ad && (
+                    <>
+                      <dt>{TXT.ad}</dt>
+                      <dd>{ad}</dd>
+                    </>
+                  )}
                   {deal && deal.value > 0 && (
                     <>
                       <dt>{TXT.value}</dt>

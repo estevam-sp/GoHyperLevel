@@ -14,7 +14,6 @@ export async function startDomTranslate(): Promise<void> {
   const dict = new Map<string, string>();
   const { UI_PT_EXTRA } = await import('./ui-pt-extra');
   const { UI_PT_SCREENS } = await import('./ui-pt-screens');
-  for (const [k, v] of Object.entries({ ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA })) dict.set(norm(k), v);
   // Dicionário compartilhado do servidor (traduzido por um administrador) e cache deste navegador.
   const CACHE = 'folego.ui.pt.v1';
   try {
@@ -28,6 +27,8 @@ export async function startDomTranslate(): Promise<void> {
   } catch {
     /* sem rede ou sem login: segue com o que há */
   }
+  // Os textos revisados do fork vêm por último: valem mais que a tradução automática guardada no cache ou no servidor.
+  for (const [k, v] of Object.entries({ ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA })) dict.set(norm(k), v);
   const outs = new Set<string>();
   for (const v of dict.values()) outs.add(v);
   const german = new Set(GERMAN_WORDS);

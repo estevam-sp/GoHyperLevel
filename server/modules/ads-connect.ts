@@ -8,6 +8,7 @@ import {
   GOOGLE_ADS_SCOPE,
   MASK,
   META_LEAD_SCOPES,
+  META_MESSAGING_SCOPES,
   META_SCOPES,
   agencyAds,
   audit,
@@ -216,7 +217,7 @@ export const adsConnectModule: Module = {
       if (platform === 'meta') {
         const a = agencyAds(app).meta;
         if (!a.app_id || !a.app_secret) throw new HttpError(409, 'Die Agentur hat noch keine Meta-App hinterlegt (Anzeigen → Verbindungen → Agentur)');
-        url = metaAuthorizeUrl(META_ADS_VERSION, { appId: a.app_id, redirectUri, state: signState(app.config.secret, payload), scopes: [...META_SCOPES, ...(leadAds ? META_LEAD_SCOPES : [])] });
+        url = metaAuthorizeUrl(META_ADS_VERSION, { appId: a.app_id, redirectUri, state: signState(app.config.secret, payload), scopes: [...new Set([...META_SCOPES, ...(leadAds ? META_LEAD_SCOPES : []), ...(ctx.body?.messaging ? META_MESSAGING_SCOPES : [])])] }); // Fork: mensagens
       } else {
         const cfg = clientConfig(app, 'google');
         if (!cfg) throw new HttpError(409, 'Die Agentur hat noch keine Google-App hinterlegt (Agentur → Integrationen)');

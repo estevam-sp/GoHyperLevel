@@ -1,15 +1,16 @@
 /* Fork Fôlego: Conversas no estilo "limpo" (lista com filtros em pílula, cabeçalho curto, balões na cor da marca). Cores do tema. */
 html .inbox[data-tour='inbox'] { border: 1px solid var(--line); border-radius: 20px; background: var(--panel); overflow: hidden; }
 @media (min-width: 861px) {
-  html .inbox.tx[data-tour='inbox'], html .inbox[data-tour='inbox'] { grid-template-columns: 370px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 108px); min-height: 520px; }
+  html .inbox.tx[data-tour='inbox'], html .inbox[data-tour='inbox'] { grid-template-columns: 388px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 108px); min-height: 520px; }
 }
-html .inbox .list { padding: 0; }
+html .inbox .list { padding: 0; overflow-x: hidden; }
 .cv-head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
-.cv-title { display: flex; align-items: center; gap: 8px; }
-.cv-title h1 { margin: 0; font-size: 18px; }
+.cv-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+html .inbox .cv-title .btn { flex: none; margin: 0; padding-inline: 11px; white-space: nowrap; }
+.cv-title h1 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .cv-grow { flex: 1; }
 .cv-count { padding: 1px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text, var(--brand)); font-size: 12px; font-weight: 700; }
-.cv-icon { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.cv-icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 .cv-icon:hover { background: var(--brand-soft); }
 html .inbox .cv-head input { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .cv-filters { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -47,13 +48,14 @@ html .inbox .thread .cv-top { display: flex; align-items: center; gap: 12px; pad
 .cv-menu > div button { padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .cv-menu > div button:hover { background: var(--brand-soft); }
 
-/* mensagens: fundo liso; as suas na cor da marca, as do lead em cinza claro */
-html .inbox .thread .msgs { background: var(--panel); background-image: none; padding: 20px max(20px, calc((100% - 900px) / 2)); }
+/* mensagens: papel de parede do WhatsApp (chat.css); as do lead em branco */
+html .inbox .thread .msgs { padding: 20px max(20px, calc((100% - 900px) / 2)); }
 html .inbox .thread .bubble { max-width: 72%; padding: 11px 15px; border: 0; border-radius: 18px; box-shadow: none; }
 html .inbox .thread .bubble::before, html .inbox .thread .bubble::after { display: none; }
 html .inbox .thread .bubble.out:not(.draft) { background: var(--brand); color: #fff; border-bottom-right-radius: 6px; }
 html .inbox .thread .bubble.out:not(.draft) a, html .inbox .thread .bubble.out:not(.draft) .meta, html .inbox .thread .bubble.out:not(.draft) .wa-meta * { color: rgba(255, 255, 255, .85); }
-html .inbox .thread .bubble.in { background: color-mix(in srgb, var(--text) 6%, var(--panel)); color: var(--text); border-bottom-left-radius: 6px; }
+html .inbox .thread .bubble.out.ch-whatsapp:not(.bot):not(.draft):not(.call) :is(.meta, a, .wa-meta *) { color: color-mix(in srgb, var(--wa-text) 70%, transparent); }
+html .inbox .thread .bubble.in { background: var(--panel); color: var(--text); border-bottom-left-radius: 6px; }
 
 /* a nota interna deixa de flutuar: fica junto da caixa de resposta */
 html .inbox .thread .tx-notebar:not(.open) { position: static; align-self: flex-start; padding: 6px 20px 0; }
@@ -66,3 +68,7 @@ html .inbox .thread .tx-composer-wrap { margin: 10px 16px 16px; padding: 10px 12
 html .inbox .item.tx-item { position: relative; display: flex; }
 html .inbox .item .tx-check { position: absolute; left: 6px; top: 10px; z-index: 2; }
 html .inbox .item .tx-item-body { display: contents; }
+/* nota interna: sem botão sobre a caixa (fica no menu "⋯"; atalho N) */
+html .inbox .thread .tx-notebar:not(.open) { display: none; }
+.cv-wa { display: inline-flex; align-items: center; gap: 4px; max-width: 160px; overflow: hidden; border-color: color-mix(in srgb, var(--wa-green) 45%, transparent); background: color-mix(in srgb, var(--wa-green) 12%, var(--panel)); color: color-mix(in srgb, var(--wa-green) 55%, var(--text)); }
+.cv-wa svg { flex: none; color: #25d366; }

@@ -979,3 +979,6 @@ Registry of AI connections for every text and media provider – endpoints, pres
 - `GET /api/folego/home?days=30` – painel inicial: indicadores com comparação, séries, tarefas, funil e origens. Respeita as regras de acesso a registros.
 - `GET /api/folego/agenda?month=AAAA-MM` (`/api/folego`) – compromissos e tarefas do mês, no dia local da subconta.
 - `GET` / `PUT /api/wa-ai/:id` – IA por conversa de WhatsApp (desligada por padrão).
+- `GET` / `POST /api/settings/meta/folego-pages` – lista as Páginas do login da Meta (sem tokens) e conecta a escolhida a Messenger/Instagram.
+
+- `GET /api/conversations/wa-numbers` – números de WhatsApp (QR) conectados; `GET /api/conversations?wa_number=<id>` lista só as conversas daquele número.
