@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FolegoTimezone } from './FolegoTimezone'; // Fork
 import { Icon } from '../icons';
 import { api, dt } from '../api';
 import { useSession } from '../session';
@@ -75,7 +76,7 @@ function Company() {
           <Input value={l.name} onChange={(v) => setL({ ...l, name: v })} />
         </Field>
         <Field label={t('Zeitzone')}>
-          <Input value={l.timezone} onChange={(v) => setL({ ...l, timezone: v })} />
+          <FolegoTimezone value={l.timezone} onChange={(v) => setL({ ...l, timezone: v })} />
         </Field>
         <Field label={t('E-Mail (bekommt Team-Benachrichtigungen)')}>
           <Input value={l.email} onChange={(v) => setL({ ...l, email: v })} />

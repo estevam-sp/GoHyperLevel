@@ -1,11 +1,12 @@
 // Fork Fôlego: relatório das campanhas de anúncios enviado por WhatsApp em horário marcado.
-// Investimento/cliques/leads vêm do relatório de anúncios; conversas iniciadas são lidas direto da Meta.
-import type { Module } from '../core/app.js';
+// Os números da Meta são lidos na hora, da conta escolhida; vendas/leads do CRM só valem para a conta ligada à subconta.
+import type { App, Module } from '../core/app.js';
 import { parseJson } from '../core/db.js';
 import { bad, notFound, str, type Ctx } from '../core/http.js';
 import { ymdInTz, zonedToUtc } from '../core/time.js';
 import { id, now } from '../core/util.js';
-import { metaApi } from '../services/ads-meta.js';
+import { discover, metaApi } from '../services/ads-meta.js';
+import { mapMetaRow } from '../services/ads.js';
 import { META_ADS_VERSION, fetcherOf, loadConnection, metaCreds } from '../services/ads-store.js';
 
 export const METRICS = [
@@ -61,7 +62,7 @@ export function recipientOf(v: string): string {
   return raw.startsWith('+') || digits.length > 11 ? digits : `55${digits}`;
 }
 
-interface Totals {
+export interface Totals {
   spend_cents: number;
   impressions: number;
   clicks: number;
@@ -71,11 +72,86 @@ interface Totals {
   revenue_cents: number;
 }
 
-export function formatReport(o: { title: string; intro: string; from: string; to: string; currency: string; metrics: string[]; total: Totals; campaigns: (Totals & { name: string })[] }): string {
-  const money = (c: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: o.currency }).format(c / 100);
+/** Variáveis que o modelo aceita; acentos e maiúsculas não importam. */
+export const VARIABLES: Record<string, string> = {
+  titulo: 'title',
+  conta: 'account',
+  periodo: 'period',
+  investimento: 'spend',
+  impressoes: 'impressions',
+  cliques: 'clicks',
+  ctr: 'ctr',
+  conversas: 'conversations',
+  custo_conversa: 'cost_conversation',
+  leads: 'leads',
+  cpl: 'cpl',
+  vendas: 'sales',
+  receita: 'revenue',
+  roas: 'roas',
+  campanhas: 'campaigns',
+  link: 'link',
+};
+const VAR = /\{\{\s*([^{}]*?)\s*\}\}/g;
+const plain = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '_');
+
+export const unknownVariables = (template: string) => [...template.matchAll(VAR)].filter((m) => !VARIABLES[plain(m[1])]).map((m) => m[0]);
+
+/** Acesso da Meta e a conta ligada à subconta. */
+export function linkedMeta(app: App, loc: string) {
+  const conn = loadConnection(app, loc, 'meta');
+  const config = (conn?.config ?? {}) as Record<string, unknown>;
+  return { token: metaCreds(conn).token, account: String(config.ad_account_id ?? '').replace(/^act_/, ''), name: String(config.ad_account_name ?? '') };
+}
+
+const conversationsOf = (actions: unknown) => Math.round(Number((Array.isArray(actions) ? actions : []).find((x: any) => String(x?.action_type).startsWith('onsite_conversion.messaging_conversation_started'))?.value)) || 0;
+
+/** Consulta à conta de anúncios na Meta (caminho depois de act_<conta>/). */
+export async function metaGet(app: App, token: string, account: string, path: string, params: Record<string, string>): Promise<any[]> {
+  const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 30_000).call<any>('GET', `act_${encodeURIComponent(account)}/${path}?${new URLSearchParams(params)}`);
+  return Array.isArray(r?.data) ? r.data : [];
+}
+
+export const rowFromMeta = (row: any) => {
+  const m = mapMetaRow(row);
+  return { id: m.campaign_id, name: m.campaign_name || m.campaign_id, date: m.date, currency: m.currency, spend_cents: m.spend_cents, impressions: m.impressions, clicks: m.clicks, conversations: conversationsOf(row.actions), leads: m.leads, sales: 0, revenue_cents: 0 };
+};
+
+export type CampaignRow = Omit<ReturnType<typeof rowFromMeta>, 'date'>;
+
+/** Totais por campanha da conta escolhida ('' = a ligada). Vendas, receita, leads do CRM e Google só valem para a ligada. */
+export async function collectCampaigns(app: App, loc: string, accountId: string, from: string, to: string) {
+  const linked = linkedMeta(app, loc);
+  const account = accountId || linked.account;
+  const own = account === linked.account;
+  let rows: CampaignRow[] = [];
+  if (linked.token && account) rows = (await metaGet(app, linked.token, account, 'insights', { level: 'campaign', fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency', time_range: JSON.stringify({ since: from, until: to }), limit: '500' })).map(rowFromMeta);
+  if (own) {
+    const days = Math.round((Date.now() - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
+    for (const p of ['meta', 'google']) await app.services.adsSync?.(loc, p, days).catch(() => {});
+    for (const r of (app.services.adsReport?.(loc, from, to, 'last')?.rows ?? []) as any[]) {
+      const crm = { sales: r.deals_won ?? 0, revenue_cents: r.revenue_cents ?? 0 };
+      const hit = r.platform === 'meta' && rows.find((x) => x.id === String(r.campaign_id));
+      if (hit) Object.assign(hit, crm, { leads: r.crm_leads || hit.leads });
+      else if (r.platform === 'google') rows.push({ id: String(r.campaign_id), name: String(r.campaign_name || r.campaign_id), currency: r.currency, spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, conversations: 0, leads: r.crm_leads || r.platform_leads, ...crm });
+    }
+  }
+  rows = rows.filter((r) => r.spend_cents || r.impressions).sort((a, b) => b.spend_cents - a.spend_cents);
+  return { rows, linked, account, own };
+}
+
+export function totalsOf(rows: Totals[]): Totals {
+  return rows.reduce<Totals>(
+    (s, r) => ({ spend_cents: s.spend_cents + r.spend_cents, impressions: s.impressions + r.impressions, clicks: s.clicks + r.clicks, conversations: s.conversations + r.conversations, leads: s.leads + r.leads, sales: s.sales + r.sales, revenue_cents: s.revenue_cents + r.revenue_cents }),
+    { spend_cents: 0, impressions: 0, clicks: 0, conversations: 0, leads: 0, sales: 0, revenue_cents: 0 },
+  );
+}
+
+/** Cada dado já formatado em pt-BR. */
+export function formatters(currency: string): Record<string, (t: Totals) => string> {
+  const money = (c: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(c / 100);
   const int = (n: number) => n.toLocaleString('pt-BR');
   const per = (c: number, n: number) => (n ? money(Math.round(c / n)) : '–');
-  const value: Record<string, (t: Totals) => string> = {
+  return {
     spend: (t) => money(t.spend_cents),
     impressions: (t) => int(t.impressions),
     clicks: (t) => int(t.clicks),
@@ -88,11 +164,27 @@ export function formatReport(o: { title: string; intro: string; from: string; to
     revenue: (t) => money(t.revenue_cents),
     roas: (t) => (t.spend_cents ? (t.revenue_cents / t.spend_cents).toFixed(2).replace('.', ',') : '–'),
   };
+}
+
+export function formatReport(o: { title: string; intro: string; template?: string; account?: string; link?: string; from: string; to: string; currency: string; metrics: string[]; total: Totals; campaigns: (Totals & { name: string })[] }): string {
+  const value = formatters(o.currency);
   const lines = (t: Totals) => METRICS.filter(([k]) => o.metrics.includes(k)).map(([k, label]) => `• ${label}: *${value[k](t)}*`);
-  const out = [`📊 *${o.title}*`, o.from === o.to ? br(o.from) : `${br(o.from)} a ${br(o.to)}`];
+  const period = o.from === o.to ? br(o.from) : `${br(o.from)} a ${br(o.to)}`;
+  const campaigns = o.campaigns.map((c) => [`📌 *${c.name}*`, ...lines(c)].join('\n')).join('\n\n');
+  if (o.template) {
+    const text: Record<string, string> = { title: o.title, account: o.account ?? '', period, campaigns, link: o.link ?? '' };
+    return o.template
+      .replace(VAR, (all, name) => {
+        const key = VARIABLES[plain(name)];
+        return key ? (text[key] ?? value[key](o.total)) : all;
+      })
+      .slice(0, 4000);
+  }
+  const out = [`📊 *${o.title}*`, period];
   if (o.intro) out.push('', o.intro);
   out.push('', ...lines(o.total));
-  for (const c of o.campaigns) out.push('', `📌 *${c.name}*`, ...lines(c));
+  if (campaigns) out.push('', campaigns);
+  if (o.link) out.push('', `🔗 Ver o dashboard: ${o.link}`);
   return out.join('\n').slice(0, 4000);
 }
 
@@ -128,7 +220,14 @@ export const folegoWaReportModule: Module = {
       const recipients = (Array.isArray(b.recipients) ? b.recipients : String(b.recipients ?? '').split(/[\n,;]+/)).map((x: unknown) => String(x).trim()).filter(Boolean);
       if (!recipients.length || recipients.length > 10) throw bad('Informe de 1 a 10 destinos');
       const metrics = (Array.isArray(b.metrics) ? b.metrics : []).filter((m: unknown) => KEYS.includes(String(m)));
-      if (!metrics.length) throw bad('Marque pelo menos um dado');
+      const template = str(b.template, 'template', { max: 3000 }).trim();
+      const unknown = unknownVariables(template);
+      if (unknown.length) throw bad(`Variável desconhecida: ${unknown.join(', ')}. Use: ${Object.keys(VARIABLES).map((v) => `{{${v}}}`).join(' ')}`);
+      if (!metrics.length && !template) throw bad('Marque pelo menos um dado');
+      const accountId = str(b.account_id, 'account_id', { max: 40 }).replace(/^act_/, '').trim();
+      if (accountId && !/^\d+$/.test(accountId)) throw bad('Conta de anúncios inválida');
+      // O acesso da Meta pode enxergar contas de outros clientes: só administradores escolhem outra.
+      if (accountId && ctx.user?.role !== 'admin' && accountId !== linkedAccount(ctx.locationId).account) throw bad('Só um administrador pode escolher outra conta de anúncios');
       const time = String(b.time ?? '09:00');
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw bad('Horário inválido');
       return {
@@ -143,59 +242,36 @@ export const folegoWaReportModule: Module = {
         period: PERIODS.includes(b.period) ? String(b.period) : '7d',
         by_campaign: !!b.by_campaign,
         intro: str(b.intro, 'intro', { max: 600 }).trim(),
+        template,
+        account_id: accountId,
+        account_name: accountId ? str(b.account_name, 'account_name', { max: 200 }) : '',
+        dashboard_id: str(b.dashboard_id, 'dashboard_id', { max: 64 }),
       };
     };
     type Config = ReturnType<typeof clean>;
 
-    /** Conversas iniciadas por campanha (Meta). */
-    const conversations = async (loc: string, from: string, to: string) => {
-      const out = new Map<string, number>();
-      const conn = loadConnection(app, loc, 'meta');
-      const token = metaCreds(conn).token;
-      const account = String((conn?.config as Record<string, unknown> | undefined)?.ad_account_id ?? '').replace(/^act_/, '');
-      if (!token || !account) return out;
-      const q = new URLSearchParams({ level: 'campaign', fields: 'campaign_id,actions', time_range: JSON.stringify({ since: from, until: to }), limit: '500' });
-      const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 20_000).call<any>('GET', `act_${encodeURIComponent(account)}/insights?${q}`);
-      for (const row of Array.isArray(r?.data) ? r.data : []) {
-        const a = (Array.isArray(row.actions) ? row.actions : []).find((x: any) => String(x?.action_type).startsWith('onsite_conversion.messaging_conversation_started'));
-        if (a) out.set(String(row.campaign_id), Math.round(Number(a.value)) || 0);
-      }
-      return out;
-    };
+    const linkedAccount = (loc: string) => linkedMeta(app, loc);
 
-    /** Monta o texto; null quando não há nenhum dado de anúncio no período. */
-    const build = async (loc: string, c: Config): Promise<string | null> => {
+    /** Monta o texto; sem gasto no período devolve só o motivo. */
+    const build = async (loc: string, c: Config): Promise<{ text: string | null; note: string }> => {
       const { from, to } = periodOf(c.period, ymdInTz(new Date(), tzOf(loc)));
-      // Atualiza os números antes; se a plataforma falhar, usa o que já foi baixado.
-      const days = Math.round((Date.now() - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
-      for (const p of ['meta', 'google']) await app.services.adsSync?.(loc, p, days).catch(() => {});
-      const report = app.services.adsReport?.(loc, from, to, 'last');
-      const rows = ((report?.campaigns ?? []) as any[]).filter((r) => r.spend_cents || r.impressions);
-      if (!rows.length) return null;
-      const talks = c.metrics.some((m) => m === 'conversations' || m === 'cost_conversation') ? await conversations(loc, from, to) : new Map<string, number>();
-      const campaigns = rows.map((r) => ({
-        name: String(r.campaign_name || r.campaign_id),
-        spend_cents: r.spend_cents,
-        impressions: r.impressions,
-        clicks: r.clicks,
-        conversations: talks.get(String(r.campaign_id)) ?? 0,
-        leads: r.crm_leads || r.platform_leads,
-        sales: r.deals_won ?? 0,
-        revenue_cents: r.revenue_cents ?? 0,
-      }));
-      const total = campaigns.reduce<Totals>(
-        (s, r) => ({ spend_cents: s.spend_cents + r.spend_cents, impressions: s.impressions + r.impressions, clicks: s.clicks + r.clicks, conversations: s.conversations + r.conversations, leads: s.leads + r.leads, sales: s.sales + r.sales, revenue_cents: s.revenue_cents + r.revenue_cents }),
-        { spend_cents: 0, impressions: 0, clicks: 0, conversations: 0, leads: 0, sales: 0, revenue_cents: 0 },
-      );
-      return formatReport({ title: c.name, intro: c.intro, from, to, currency: rows[0].currency || 'BRL', metrics: c.metrics, total, campaigns: c.by_campaign ? campaigns.slice(0, 8) : [] });
+      const { rows, linked, account, own } = await collectCampaigns(app, loc, c.account_id, from, to);
+      const label = c.account_name || (own ? linked.name : '') || account;
+      if (!rows.length) {
+        if (!linked.token || !account) return { text: null, note: 'Nenhuma conta de anúncios conectada nesta subconta (Anúncios → Conexões)' };
+        return { text: null, note: `A conta “${label}” não teve anúncios entre ${br(from)} e ${br(to)}` };
+      }
+      const total = totalsOf(rows);
+      const campaigns = c.template || c.by_campaign ? rows.slice(0, 8) : [];
+      return { text: formatReport({ title: c.name, intro: c.intro, template: c.template, account: label, link: c.dashboard_id ? (app.services.dashLink?.(loc, c.dashboard_id) ?? '') : '', from, to, currency: rows[0].currency || 'BRL', metrics: c.metrics, total, campaigns }), note: '' };
     };
 
     const send = async (loc: string, rid: string, c: Config) => {
       let status: string;
       let sent = false;
       try {
-        const text = await build(loc, c);
-        if (text === null) status = 'Não enviado: sem dados de anúncios no período';
+        const { text, note } = await build(loc, c);
+        if (text === null) status = `Não enviado: ${note}`;
         else {
           const errors: string[] = [];
           for (const to of c.recipients) await app.services.evoSend(c.number_id, to, text).then(() => (sent = true), (e: Error) => errors.push(e.message));
@@ -226,7 +302,15 @@ export const folegoWaReportModule: Module = {
       if (!sendersFor(ctx).some((n) => n.id === nid)) throw notFound('Número não encontrado');
       return (await app.services.evoGroups?.(nid)) ?? [];
     });
-    router.post('/api/settings/wa-reports/preview', 'location', async (ctx) => ({ text: await build(ctx.locationId, clean(ctx)) }));
+    router.post('/api/settings/wa-reports/preview', 'location', async (ctx) => build(ctx.locationId, clean(ctx)));
+    router.get('/api/settings/wa-reports/accounts', 'location', async (ctx) => {
+      const linked = linkedAccount(ctx.locationId);
+      if (!linked.token) return { linked: '', accounts: [] };
+      const own = linked.account ? [{ id: linked.account, name: linked.name || linked.account }] : [];
+      if (ctx.user?.role !== 'admin') return { linked: linked.account, accounts: own };
+      const found = await discover(metaApi(fetcherOf(app), META_ADS_VERSION, linked.token, 20_000));
+      return { linked: linked.account, accounts: found.ad_accounts.map((a) => ({ id: a.id, name: a.business ? `${a.name} · ${a.business}` : a.name })) };
+    });
     router.post('/api/settings/wa-reports', 'location', (ctx) => {
       const c = clean(ctx);
       const rid = id();

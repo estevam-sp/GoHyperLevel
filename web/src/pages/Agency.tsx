@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FolegoTimezone } from './FolegoTimezone'; // Fork
 import { ago, api, d, dt, euro } from '../api';
 import { useSession, type Branding } from '../session';
 import { useAppInfo } from '../demo';
@@ -63,7 +64,7 @@ function randomPassword() {
 
 
 function NewClient({ snapshots, onClose, onDone }: { snapshots: any[]; onClose: () => void; onDone: (r: any) => void }) {
-  const [f, setF] = useState<any>({ name: '', timezone: 'Europe/Berlin', email: '', phone: '', website: '', snapshot_id: '', activate_workflows: false });
+  const [f, setF] = useState<any>({ name: '', timezone: 'America/Sao_Paulo', email: '', phone: '', website: '', snapshot_id: '', activate_workflows: false });
   const [login, setLogin] = useState(false);
   const [u, setU] = useState<any>({ email: '', name: '', password: randomPassword(), permissions: DEFAULT_CLIENT_PERMS });
   const [busy, setBusy] = useState(false);
@@ -92,10 +93,10 @@ function NewClient({ snapshots, onClose, onDone }: { snapshots: any[]; onClose: 
           <Input value={f.email} onChange={(v) => setF({ ...f, email: v })} />
         </Field>
       </div>
-      <MoreFields id="agency-new-client" values={[f.website, f.timezone !== 'Europe/Berlin' && f.timezone]}>
+      <MoreFields id="agency-new-client" values={[f.website, f.timezone !== 'America/Sao_Paulo' && f.timezone]}>
         <div className="grid2">
           <Field label="Zeitzone">
-            <Input value={f.timezone} onChange={(v) => setF({ ...f, timezone: v })} />
+            <FolegoTimezone value={f.timezone} onChange={(v) => setF({ ...f, timezone: v })} />
           </Field>
           <Field label="Webseite">
             <Input value={f.website} onChange={(v) => setF({ ...f, website: v })} />

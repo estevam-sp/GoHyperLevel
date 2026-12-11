@@ -983,6 +983,8 @@ Registry of AI connections for every text and media provider – endpoints, pres
 
 - `GET /api/conversations/wa-numbers` – números de WhatsApp (QR) conectados; `GET /api/conversations?wa_number=<id>` lista só as conversas daquele número.
 
-- `GET` / `POST /api/settings/wa-reports`, `PUT` / `DELETE /api/settings/wa-reports/:id`, `POST /api/settings/wa-reports/:id/send`, `POST /api/settings/wa-reports/preview`, `GET /api/settings/wa-reports/groups?number_id=` – relatório das campanhas de anúncios enviado por WhatsApp em horário marcado.
+- `GET` / `POST /api/settings/wa-reports`, `PUT` / `DELETE /api/settings/wa-reports/:id`, `POST /api/settings/wa-reports/:id/send`, `POST /api/settings/wa-reports/preview`, `GET /api/settings/wa-reports/groups?number_id=`, `GET /api/settings/wa-reports/accounts` – relatório das campanhas de anúncios enviado por WhatsApp em horário marcado.
 
 - `GET /api/folego/pipeline-stats?pipeline_id=` – indicadores do funil (total, conversão, valor em aberto, 1ª resposta, tempo médio).
+
+- `GET` / `POST /api/settings/dashboards`, `PUT` / `DELETE /api/settings/dashboards/:id`, `POST /api/settings/dashboards/:id/new-link`, `GET /api/settings/dashboards/accounts` – dashboards de campanhas por cliente; a página pública (só leitura, senha opcional) fica em `GET` / `POST /painel/:token`.

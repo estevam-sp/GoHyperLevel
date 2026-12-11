@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FolegoClientDash } from './FolegoClientDash'; // Fork
 import { FolegoWaReports } from './FolegoWaReports'; // Fork
 import { api, d as day, dt } from '../api';
 import { Badge, Empty, Field, Input, Modal, PageHead, Select, Spinner, act, confirmAsk, navigate, useLoad } from '../ui';
@@ -294,8 +295,13 @@ export function Reports({ path }: { path: string[] }) {
         <button className={tab === 'whatsapp' ? 'on' : ''} onClick={() => navigate('reports/whatsapp')}>
           <Icon name="whatsapp" size={15} /> WhatsApp
         </button>
+        <button className={tab === 'cliente' ? 'on' : ''} onClick={() => navigate('reports/cliente')}>
+          <Icon name="dashboard" size={15} /> {'Dashboard do cliente' /* i18n-ignore */}
+        </button>
       </div>
-      {tab === 'whatsapp' ? (
+      {tab === 'cliente' ? (
+        <FolegoClientDash />
+      ) : tab === 'whatsapp' ? (
         <FolegoWaReports />
       ) : error ? (
         <p className="rpt-error">{error}</p>

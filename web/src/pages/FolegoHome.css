@@ -145,3 +145,6 @@
 .fh-pipeline .fh-num small { font-size: 11.5px; }
 .fh-pipeline .fh-num strong { font-size: 18px; }
 .fh-pipeline .fh-delta { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* no funil não há o brilho de fundo do painel: ele aparecia como uma faixa com bordas retas */
+.fh-pipeline::before { display: none; }
+.fh-pipeline .fh-card { box-shadow: none; }

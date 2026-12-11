@@ -13,6 +13,7 @@ import { dashboardModule } from './dashboard.js';
 import { folegoMetaPickModule } from './folego-meta-pick.js';
 import { folegoAdSourceModule } from './folego-ad-source.js';
 import { folegoWaReportModule } from './folego-wa-report.js';
+import { folegoClientDashModule } from './folego-client-dash.js';
 import { folegoHomeModule } from './folego-home.js';
 import { formsModule } from './forms.js';
 import { formLibraryModule } from './form-library.js';
@@ -386,7 +387,7 @@ export const MODULES: Module[] = [
   invoiceZugferdModule,
   reputationModule,
   dashboardModule,
-  folegoHomeModule, folegoMetaPickModule, folegoAdSourceModule, folegoWaReportModule,
+  folegoHomeModule, folegoMetaPickModule, folegoAdSourceModule, folegoWaReportModule, folegoClientDashModule,
  
   ghlImportModule,
   agencyModule,
