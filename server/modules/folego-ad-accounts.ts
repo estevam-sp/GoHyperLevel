@@ -143,23 +143,22 @@ export const folegoAdAccountsModule: Module = {
       const chosen = prefs.shown.length ? accounts.filter((a) => prefs.shown.includes(a.id)) : accounts;
       const { from, to } = periodOf(period, ymdInTz(new Date(), tzOf(ctx.locationId)));
       const alerts = db.all('SELECT id, config FROM folego_balance_alerts WHERE location_id = ?', ctx.locationId).map((r: any) => ({ id: r.id, account_id: JSON.parse(r.config).account_id as string }));
-      const rows: any[] = [];
-      // Poucas consultas ao mesmo tempo para não estourar o limite da Meta.
-      for (let i = 0; i < chosen.length; i += 5) {
-        rows.push(
-          ...(await Promise.all(
-            chosen.slice(i, i + 5).map(async (a) => {
-              try {
-                const info = await cached(`i:${ctx.locationId}:${a.id}`, () => accountInfo(app, token, a.id));
-                const total = await cached(`t:${ctx.locationId}:${a.id}:${from}:${to}`, () => insightsOf(token, a.id, from, to));
-                return { ...info, name: a.name || info.name, business: a.business || info.business, total, alert_id: alerts.find((x) => x.account_id === a.id)?.id ?? '' };
-              } catch (e) {
-                return { id: a.id, name: a.name, business: a.business, currency: 'BRL', status: '', prepaid: false, balance_cents: null, total: null, error: (e as Error).message.slice(0, 160), alert_id: '' };
-              }
-            }),
-          )),
-        );
-      }
+      // Até 12 consultas ao mesmo tempo (fila): rápido sem estourar o limite da Meta.
+      const rows: any[] = new Array(chosen.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < chosen.length) {
+          const i = next++;
+          const a = chosen[i];
+          try {
+            const [info, total] = await Promise.all([cached(`i:${ctx.locationId}:${a.id}`, () => accountInfo(app, token, a.id)), cached(`t:${ctx.locationId}:${a.id}:${from}:${to}`, () => insightsOf(token, a.id, from, to))]);
+            rows[i] = { ...info, name: a.name || info.name, business: a.business || info.business, total, alert_id: alerts.find((x) => x.account_id === a.id)?.id ?? '' };
+          } catch (e) {
+            rows[i] = { id: a.id, name: a.name, business: a.business, currency: 'BRL', status: '', prepaid: false, balance_cents: null, total: null, error: (e as Error).message.slice(0, 160), alert_id: '' };
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(12, chosen.length) }, worker));
       return {
         period,
         from,
@@ -266,6 +265,11 @@ export const folegoAdAccountsModule: Module = {
       default_text: DEFAULT_ALERT_TEXT,
       variables: ALERT_VARIABLES,
     }));
+    router.get('/api/folego/balance-alerts/groups', 'location', async (ctx) => {
+      const nid = ctx.query.get('number_id') ?? '';
+      if (!sendersFor(ctx).some((n) => n.id === nid)) throw notFound('Número não encontrado');
+      return (await app.services.evoGroups?.(nid)) ?? [];
+    });
     router.post('/api/folego/balance-alerts', 'location', async (ctx) => {
       const c = await clean(ctx);
       const aid = id();

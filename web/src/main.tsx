@@ -99,6 +99,7 @@ import { loadAppearance, loadPublicAppearance, useLook, useModules } from './the
 const { GoalBanner } = lazyPages(() => import('./areas/GoalSetup'), 'GoalBanner');
 const { FirstRun } = lazyPages(() => import('./onboarding/FirstRun'), 'FirstRun');
 import { registerNav } from './areas/registry';
+import { AREA_KEYWORDS } from './areas/info';
 import { startNavSession, trackVisit } from './areas/adaptive';
 const { BrowserPhone } = lazyPages(() => import('./pages/Phone'), 'BrowserPhone');
 const { Academy } = lazyPages(() => import('./pages/Academy'), 'Academy');
@@ -155,6 +156,7 @@ const NAV: (['group', string] | NavItem)[] = [
   ['social', 'social', 'Social Planner', 'social'],
   ['ads', 'ads', 'Anzeigen', 'campaigns'],
   ['attribution', 'attribution', 'Attribution', 'dashboard'],
+  ['reports', 'reports', 'Berichte', 'dashboard'],
   ['lead-scoring', 'gauge', 'Lead-Scoring', 'contacts'],
   ['video-studio', 'studio', 'Video-Studio', 'social'],
   ['ki-studio', 'sparkles', 'KI-Studio', 'social'],
@@ -176,7 +178,6 @@ const NAV: (['group', string] | NavItem)[] = [
   ['group', 'Zusammenarbeit'],
   ['boards', 'boards', 'Boards', 'dashboard'],
   ['workspace', 'workspace', 'Arbeitsfläche', 'dashboard'],
-  ['reports', 'reports', 'Berichte', 'dashboard'],
   ['project', 'project', 'Projekt', 'dashboard'],
   ['pm', 'gantt', 'Projektplanung', 'tasks'],
   ['time', 'schedule', 'Zeiterfassung', 'tasks'],
@@ -243,7 +244,7 @@ function translateNav<T extends (['group', string] | NavItem)[]>(t: TFn, entries
 /** Whether the login is HR staff, an employee or a manager in this sub-account – decides if "Personal" shows in the menu. */
 const loadHrAccess = () => api.get('/api/me/hr').then((m) => ({ is_hr: !!m.is_hr, employee: !!m.employee, is_manager: !!m.is_manager })).catch(() => null);
 
-function Search() {
+function Search({ pages = [] }: { pages?: [string, string][] }) {
   const t = useT('shell');
   const [q, setQ] = useState('');
   const [res, setRes] = useState<any>();
@@ -256,14 +257,22 @@ function Search() {
     const timer = setTimeout(() => api.get(`/api/search?q=${encodeURIComponent(q)}`).then(setRes).catch(() => {}), 200);
     return () => clearTimeout(timer);
   }, [q]);
-  if (!contactsOn && !dealsOn) return <div className="search" />;
+  // Fork: a busca também acha telas do menu (ex.: "relat" → Relatórios).
+  const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const found = q.trim().length >= 2 ? pages.filter(([r, label]) => norm(`${label} ${r} ${AREA_KEYWORDS[r] ?? ''}`).includes(norm(q.trim()))).slice(0, 6) : [];
+  if (!contactsOn && !dealsOn && !pages.length) return <div className="search" />;
   const contacts: any[] = contactsOn ? (res?.contacts ?? []) : [];
   const deals: any[] = dealsOn ? (res?.opportunities ?? []) : [];
   return (
     <div className="search" data-tour="search">
       <input name="busca-global" autoComplete="off" placeholder={contactsOn && dealsOn ? t('Suchen: Kontakte, Deals…') : contactsOn ? t('Suchen: Kontakte…') : t('Suchen: Deals…')} aria-label={t('Suchen')} value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setRes(undefined), 200)} />
-      {res && contacts.length + deals.length > 0 && (
+      {(found.length > 0 || (res && contacts.length + deals.length > 0)) && (
         <div className="results">
+          {found.map(([r, label]) => (
+            <a key={r} href={`${BASE}/${r}`} onClick={(e) => (e.preventDefault(), setQ(''), navigate(r))}>
+              <Icon name="dashboard" /> {label} <span className="muted small">{t('Seite')}</span>
+            </a>
+          ))}
           {contacts.map((c: any) => (
             <a key={c.id} href={`${BASE}/contacts/${c.id}`} onClick={(e) => (e.preventDefault(), setQ(''), navigate(`contacts/${c.id}`))}>
               <Icon name="contact" /> {name(c)} <span className="muted small">{c.email}</span>
@@ -482,7 +491,7 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
           <Later>
             <FocusEnter place="top" />
           </Later>
-          <Search />
+          <Search pages={nav.filter((n) => n[0] !== 'group').map((n) => [n[0], n[2]] as [string, string])} />
           <button className="btn secondary small jump-btn" data-tour="jump" onClick={() => window.dispatchEvent(new Event('pghl:palette'))} title={t('Projekt, Seite oder Claude-Sitzung (Strg+K)')}>
             <SearchIcon size={14} /> {t('Springen')} <kbd>{t(modKey(navigator.platform ?? '', navigator.userAgent))} K</kbd>
           </button>

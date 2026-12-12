@@ -1,6 +1,6 @@
 /* i18n-ignore */
 // Fork Fôlego: todas as contas de anúncios numa tabela (métricas à escolha) + aviso de saldo baixo por WhatsApp.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, dt, money } from '../api';
 import { Check, Empty, Field, Input, Modal, Select, Spinner, act, confirmAsk, useLoad } from '../ui';
 
@@ -37,12 +37,35 @@ function cell(r: Row, key: string): { text: string; sort: number | null; low?: b
 
 export function FolegoAccounts() {
   const [period, setPeriod] = useState('');
-  const panel = useLoad(() => api.get<any>(`/api/folego/accounts-panel${period ? `?period=${period}` : ''}`), [period]);
+  // Carrega com proteção contra respostas fora de ordem: só a última escolha de período vale.
+  const [panelData, setPanelData] = useState<any>();
+  const [panelError, setPanelError] = useState('');
+  const [panelLoading, setPanelLoading] = useState(true);
+  const seq = useRef(0);
+  const loadPanel = async (p = period) => {
+    const mine = ++seq.current;
+    setPanelLoading(true);
+    try {
+      const r = await api.get<any>(`/api/folego/accounts-panel${p ? `?period=${p}` : ''}`);
+      if (mine !== seq.current) return;
+      setPanelData(r);
+      setPanelError('');
+    } catch (e) {
+      if (mine === seq.current) setPanelError((e as Error).message);
+    } finally {
+      if (mine === seq.current) setPanelLoading(false);
+    }
+  };
+  useEffect(() => {
+    void loadPanel(period);
+  }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panel = { data: panelData, error: panelError, loading: panelLoading, reload: () => loadPanel() };
   const alerts = useLoad(() => api.get<any>('/api/folego/balance-alerts'), []);
   const [pick, setPick] = useState<{ shown: string[]; metrics: string[] } | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [form, setForm] = useState<any>(null);
+  const [groups, setGroups] = useState<{ id: string; name: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -73,14 +96,16 @@ export function FolegoAccounts() {
   const savePick = () =>
     run(async () => {
       const all = data.all.length;
-      await api.put('/api/folego/accounts-panel/prefs', { shown: pick!.shown.length === all ? [] : pick!.shown, metrics: pick!.metrics, period: data.period });
+      await api.put('/api/folego/accounts-panel/prefs', { shown: pick!.shown.length === all ? [] : pick!.shown, metrics: pick!.metrics, period: period || data.period });
       setPick(null);
       panel.reload();
     });
 
   const openAlert = (r?: Row) => {
+    setGroups(null);
     const existing = r && alerts.data?.alerts.find((a: any) => a.id === r.alert_id);
-    setForm(existing ? { ...existing, threshold: String(existing.threshold_cents / 100), recipients: existing.recipients.join('\n') } : { ...BLANK, account_id: r?.id ?? '', account_name: r?.name ?? '', number_id: alerts.data?.numbers[0]?.id ?? '' });
+    const text = alerts.data?.default_text ?? '';
+    setForm(existing ? { ...existing, threshold: String(existing.threshold_cents / 100), recipients: existing.recipients.join('\n'), template: existing.template || text } : { ...BLANK, template: text, account_id: r?.id ?? '', account_name: r?.name ?? '', number_id: alerts.data?.numbers[0]?.id ?? '' });
   };
   const saveAlert = () =>
     run(async () => {
@@ -101,7 +126,12 @@ export function FolegoAccounts() {
               {rows.length} conta(s) · de {data.from.split('-').reverse().slice(0, 2).join('/')} a {data.to.split('-').reverse().slice(0, 2).join('/')}. Clique no título da coluna para ordenar.
             </p>
           </div>
-          <Select value={data.period} onChange={(v) => setPeriod(v)} options={PERIODS} />
+          <Select value={period || data.period} onChange={(v) => setPeriod(v)} options={PERIODS} />
+          {panel.loading && (
+            <span className="muted small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              <Spinner /> Atualizando…
+            </span>
+          )}
           <button className="btn secondary" onClick={openPick}>
             Contas e métricas
           </button>
@@ -109,7 +139,7 @@ export function FolegoAccounts() {
         {!rows.length ? (
           <Empty>Nenhuma conta de anúncios encontrada. Conecte a Meta em Anúncios → Conexões.</Empty>
         ) : (
-          <div style={{ overflowX: 'auto', marginTop: 10 }}>
+          <div style={{ overflowX: 'auto', marginTop: 10, opacity: panel.loading ? 0.5 : 1, transition: 'opacity .15s' }}>
             <table className="t">
               <thead>
                 <tr>
@@ -130,6 +160,9 @@ export function FolegoAccounts() {
                   <tr key={r.id}>
                     <td>
                       <strong>{r.name}</strong>
+                      <a href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${r.id}`} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" style={{ marginLeft: 6, textDecoration: 'none' }}>
+                        ↗
+                      </a>
                       <div className="muted small">{r.error ? <span style={{ color: 'var(--danger, #c0392b)' }}>{r.error}</span> : [r.business, r.status !== 'Ativa' ? r.status : ''].filter(Boolean).join(' · ')}</div>
                     </td>
                     {shownMetrics.map((k) => {
@@ -142,6 +175,9 @@ export function FolegoAccounts() {
                       );
                     })}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <a className="btn small secondary" href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${r.id}`} target="_blank" rel="noopener noreferrer" style={{ marginRight: 6 }}>
+                        Gerenciador ↗
+                      </a>
                       {r.prepaid && (
                         <button className="btn small secondary" onClick={() => openAlert(r)}>
                           {r.alert_id ? 'Aviso de saldo' : '+ Aviso de saldo'}
@@ -259,12 +295,23 @@ export function FolegoAccounts() {
             <Input value={form.threshold} onChange={(v) => setForm({ ...form, threshold: v })} inputMode="decimal" />
           </Field>
           <Field label="Enviar pelo número">
-            <Select value={form.number_id} onChange={(v) => setForm({ ...form, number_id: v })} options={(alerts.data?.numbers ?? []).map((n: any) => [n.id, `${n.label || n.phone} (${n.location})`] as [string, string])} />
+            <Select value={form.number_id} onChange={(v) => (setForm({ ...form, number_id: v }), setGroups(null))} options={(alerts.data?.numbers ?? []).map((n: any) => [n.id, `${n.label || n.phone} (${n.location})`] as [string, string])} />
           </Field>
           <Field label="Para quem" hint="Um número com DDD por linha (o seu, o do cliente ou o do financeiro) ou o ID de um grupo.">
             <textarea rows={3} value={form.recipients} onChange={(e) => setForm({ ...form, recipients: e.target.value })} />
           </Field>
-          <Field label="Texto do aviso (opcional)" hint="Variáveis: {{conta}} {{saldo}} {{limite}}. Em branco, usa o texto padrão.">
+          {groups === null ? (
+            <button type="button" className="btn small secondary" style={{ marginBottom: 12 }} disabled={busy || !form.number_id} onClick={() => run(async () => setGroups(await api.get<any>(`/api/folego/balance-alerts/groups?number_id=${form.number_id}`)))}>
+              Escolher um grupo
+            </button>
+          ) : groups.length ? (
+            <Field label="Adicionar grupo">
+              <Select value="" onChange={(v) => v && setForm({ ...form, recipients: [form.recipients.trim(), v].filter(Boolean).join('\n') })} options={[['', 'Escolha…'], ...groups.map((g) => [g.id, g.name] as [string, string])]} />
+            </Field>
+          ) : (
+            <p className="muted small">Nenhum grupo encontrado neste número.</p>
+          )}
+          <Field label="Texto do aviso (opcional)" hint="Já vem preenchido; pode editar. Variáveis: {{conta}} {{saldo}} {{limite}}. Se apagar tudo, volta ao texto padrão.">
             <textarea rows={5} value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} placeholder={alerts.data?.default_text} />
           </Field>
         </Modal>
