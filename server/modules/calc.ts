@@ -1,3 +1,4 @@
+import { forLang } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import type { App, Module } from '../core/app.js';
 import { HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
 import { id, now, slugify } from '../core/util.js';
@@ -155,11 +156,11 @@ export const calcModule: Module = {
 
     // --- reference data ---------------------------------------------------------------------------------------------
     router.get('/api/calc/schema', 'location', () => inputSchema());
-    router.get('/api/calc/presets', 'location', () => PRESETS.map((p) => ({ key: p.key, name: p.name, description: p.description })));
+    router.get('/api/calc/presets', 'location', (ctx) => forLang(ctx, PRESETS).map((p) => ({ key: p.key, name: p.name, description: p.description })));
     router.get('/api/calc/presets/:key', 'location', (ctx) => {
       const p = presetByKey(ctx.params.key);
       if (!p) throw notFound('Vorlage nicht gefunden');
-      return { key: p.key, name: p.name, description: p.description, input: guarded(() => presetInput(p.key)) };
+      return forLang(ctx, { key: p.key, name: p.name, description: p.description, input: guarded(() => presetInput(p.key)) });
     });
 
     // --- calculate (no state, no audit entry) -----------------------------------------------------------------------
@@ -189,7 +190,8 @@ export const calcModule: Module = {
       const name = str(b.name, 'Name', { required: true, max: 80 });
       const note = str(b.note, 'Notiz', { max: 500 });
       if ((db.get<{ n: number }>('SELECT COUNT(*) AS n FROM calc_scenarios WHERE location_id = ?', ctx.locationId)?.n ?? 0) >= MAX_SCENARIOS) throw bad(`Höchstens ${MAX_SCENARIOS} Szenarien pro Sub-Account – bitte alte löschen`);
-      const { input } = inputOf(ctx.locationId, { preset: b.preset, input: b.input });
+      const raw = inputOf(ctx.locationId, { preset: b.preset, input: b.input }).input;
+      const input = b.preset ? forLang(ctx, raw) : raw;
       const preset = b.preset && presetByKey(String(b.preset)) ? String(b.preset) : null;
       const row: ScenarioRow = {
         id: id(),

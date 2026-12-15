@@ -699,7 +699,7 @@ export function crmActions(app: App): ActionDef[] {
       if (step.mode === 'ai') {
         if (!app.services.aiRun) throw new Error('Der KI-Assistent ist nicht verfügbar');
         const prompt = requireText(text(step.prompt, vars), 'Prompt');
-        const r = await app.services.aiRun({ locationId: run.location_id, purpose: 'workflow', user: `Schreibe einen Social-Media-Beitrag auf Deutsch. Nur den fertigen Text, ohne Erklärungen.\n\n${prompt}`, maxTokens: 700, contactId: run.contact_id });
+        const r = await app.services.aiRun({ locationId: run.location_id, purpose: 'workflow', user: `Schreibe einen Social-Media-Beitrag auf brasilianischem Portugiesisch. Nur den fertigen Text, ohne Erklärungen.\n\n${prompt}`, maxTokens: 700, contactId: run.contact_id });
         body = String(r.text ?? '').trim();
       }
       if (!body) throw new Error('Kein Text für den Post');

@@ -7,6 +7,7 @@ import { isOpenAt, transcript, withDefaults } from '../services/ai-context.js';
 import { MODEL_RE } from '../services/ai-presets.js';
 import { MODES, wrapToolOutput, type Mode } from '../services/agent-safety.js';
 import { TEMPLATES, templateByKey } from '../services/agent-templates.js';
+import { agentPt } from '../i18n/agent-templates-pt.js'; // Fork
 import type { AgentConfig } from '../services/agent-runtime.js';
 import { callRoute } from '../services/mobile.js';
 import { getContact } from '../services/contacts.js';
@@ -307,9 +308,11 @@ export const agentCustomModule: Module = {
       const rows = db.all('SELECT * FROM agents WHERE location_id = ? ORDER BY name', ctx.locationId).filter((a) => canSee(u, a));
       // For the workflow editor: agents a workflow may run (shared ones and the user's own).
       const list = ctx.query.get('usable') === 'automation' ? rows.filter((a) => a.visibility !== 'private' || a.owner_id === u.id) : rows;
-      return list.map((a) => out(a, u));
+      return list.map((a) => (pt(ctx) ? agentPt(out(a, u), a.template as string) : out(a, u)));
     });
-    router.get('/api/agents/templates', 'location', () => TEMPLATES);
+    // Fork: modelos e agentes criados a partir deles aparecem em português para quem usa o app em pt.
+    const pt = (ctx: { req: { headers: Record<string, unknown> } }) => ctx.req.headers['x-pghl-lang'] === 'pt';
+    router.get('/api/agents/templates', 'location', (ctx) => (pt(ctx) ? TEMPLATES.map((t) => agentPt(t, t.key)) : TEMPLATES));
     router.post('/api/agents', 'location', (ctx) => {
       const u = needUser(ctx);
       const b = ctx.body ?? {};
@@ -317,11 +320,14 @@ export const agentCustomModule: Module = {
         const t = templateByKey(String(b.template));
         if (!t) throw bad('Vorlage nicht gefunden');
         const { key, suggestion: _s, knowledge, web_fetch, ...rest } = t;
-        return create(u, ctx.locationId, { ...rest, knowledge: { sources: knowledge, text: '' }, web_fetch: !!web_fetch, ...b, template: undefined }, key);
+        return create(u, ctx.locationId, { ...(pt(ctx) ? agentPt(rest, key) : rest), knowledge: { sources: knowledge, text: '' }, web_fetch: !!web_fetch, ...b, template: undefined }, key);
       }
       return create(u, ctx.locationId, b);
     });
-    router.get('/api/agents/:id', 'location', (ctx) => out(visible(ctx), ctx.user));
+    router.get('/api/agents/:id', 'location', (ctx) => {
+      const a = visible(ctx);
+      return pt(ctx) ? agentPt(out(a, ctx.user), a.template as string) : out(a, ctx.user);
+    });
     router.patch('/api/agents/:id', 'location', (ctx) => {
       const a = editable(ctx);
       const p = clean(ctx.body ?? {}, needUser(ctx), ctx.locationId, a);

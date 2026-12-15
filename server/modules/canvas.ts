@@ -1,3 +1,4 @@
+import { forLang } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -336,7 +337,7 @@ export const canvasModule: Module = {
       return { boards, mentions };
     });
 
-    router.get('/api/canvas/templates', 'location', () => TEMPLATES);
+    router.get('/api/canvas/templates', 'location', (ctx) => forLang(ctx, TEMPLATES));
 
     router.post('/api/canvas', 'location', (ctx) => {
       const b = ctx.body ?? {};
@@ -345,7 +346,7 @@ export const canvasModule: Module = {
       let list: OpIn[] = [];
       try {
         if (b.template) {
-          const els = buildTemplate(String(b.template), () => id(12), { x: 0, y: 0 });
+          const els = forLang(ctx, buildTemplate(String(b.template), () => id(12), { x: 0, y: 0 }));
           if (!els) throw bad('Unbekannte Vorlage');
           list = els.map((e) => ({ op: 'add', element: e }));
         } else if (b.mermaid) {
@@ -549,7 +550,7 @@ export const canvasModule: Module = {
     router.post('/api/canvas/:id/template', 'location', (ctx) => {
       const { board } = loadBoard(app, ctx, ctx.params.id, 'edit');
       const existing = boardElements(app, board.id);
-      const els = buildTemplate(String(ctx.body?.key ?? ''), () => id(12), at(ctx.body) ?? freeSpot(existing));
+      const els = forLang(ctx, buildTemplate(String(ctx.body?.key ?? ''), () => id(12), at(ctx.body) ?? freeSpot(existing)));
       if (!els) throw bad('Unbekannte Vorlage');
       const r = ops(ctx, board, liftZ(existing, els).map((e) => ({ op: 'add', element: e })), { clientId: ctx.body?.clientId });
       return { id: board.id, name: board.name, seq: r.seq, created: r.elements.map((e) => e.id) };

@@ -202,7 +202,7 @@ export const isReadOnly = (s: SubStatus | undefined) => s === 'paused' || s === 
 /** Areas the plan switches off (never the always-on ones). */
 export function disabledAreas(plan: Pick<Plan, 'features'> | undefined): Permission[] {
   if (!plan) return [];
-  return (Object.keys(PERMISSIONS) as Permission[]).filter((p) => !ALWAYS_ON.includes(p) && !grants(plan.features, p));
+  return (Object.keys(PERMISSIONS) as Permission[]).filter((p) => !ALWAYS_ON.includes(p) && p !== 'channels' && p !== 'team' && !grants(plan.features, p));
 }
 
 // --- lifecycle -----------------------------------------------------------------------

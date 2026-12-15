@@ -1,3 +1,4 @@
+import { GroqFields, useGroq } from './FolegoGroq';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Icon } from '../icons';
@@ -64,7 +65,7 @@ function OpenAiKeyField({ info, keyValue, setKey, onClear }: { info: any; keyVal
 }
 
 /** Card at the top of Einstellungen → KI-Assistent → Einrichtung. */
-export function AiProviderCard({ onChange, onPick, onDraft, version = 0 }: { onChange: () => void; onPick?: (provider: 'anthropic' | 'openai') => void; onDraft?: (body: Record<string, string> | null) => void; version?: number }) {
+export function AiProviderCard({ onChange, onPick, onDraft, version = 0 }: { onChange: () => void; onPick?: (provider: 'anthropic' | 'openai' | 'groq') => void; onDraft?: (body: Record<string, string> | null) => void; version?: number }) {
   const p = useLoad(() => api.get<any>('/api/ai/provider'), [version]);
   const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
@@ -77,8 +78,9 @@ export function AiProviderCard({ onChange, onPick, onDraft, version = 0 }: { onC
   useEffect(() => {
     onDraft?.(dirty ? { provider, openai_model: model, ...(key.trim() ? { openai_key: key.trim() } : {}) } : null);
   }, [dirty, provider, model, key]);
+  const groq = useGroq(version, () => (void p.reload(), onChange())); // Fork: Groq na mesma lista
   // The settings below follow the provider picked here, saved or not.
-  const effective = p.data ? provider || p.data.agency_default : null;
+  const effective = p.data ? (groq.selected ? 'groq' : provider || p.data.agency_default) : null;
   useEffect(() => {
     if (effective) onPick?.(effective);
   }, [effective]);
@@ -91,14 +93,19 @@ export function AiProviderCard({ onChange, onPick, onDraft, version = 0 }: { onC
   };
   return (
     <div className="ai-provider" data-tour="ai-provider">
-      {d.routed && (
+      {d.routed && !groq.selected && (
         <p className="card small" style={{ background: 'var(--brand-soft)' }}>
           Schnelle KI-Texte laufen gerade über <strong>{d.routed.label}{d.routed.model ? ` · ${d.routed.model}` : ''}</strong> (Einstellungen → KI-Anbieter → „Wofür welches Modell?“). Die Wahl hier gilt wieder, sobald die Zuordnung dort entfernt wird.
         </p>
       )}
       <Field label="KI-Anbieter" hint={`„Wie die Agentur“ folgt dem Standard der Agentur (gerade: ${label(d.agency_default)}). Vorschläge, Chat-Bot, Workflows, Telefonagent, Video-Recycling und App-Diktat nutzen alle diesen Anbieter.`}>
-        <Select value={provider} onChange={setProvider} options={[['', `Wie die Agentur (${label(d.agency_default)})`], ['anthropic', 'Anthropic (Claude)'], ['openai', 'OpenAI (GPT)']]} />
+        <Select
+          value={groq.selected ? 'groq' : provider}
+          onChange={(v) => (v === 'groq' ? groq.pick() : (void groq.leave(), setProvider(v)))}
+          options={[['', `Wie die Agentur (${label(d.agency_default)})`], ['anthropic', 'Anthropic (Claude)'], ['openai', 'OpenAI (GPT)'], ['groq', 'Groq (grátis, com limite)']]}
+        />
       </Field>
+      {effective === 'groq' && <GroqFields groq={groq} />}
       {effective === 'openai' && (
         <div className="grid2">
           <OpenAiKeyField info={d.openai} keyValue={key} setKey={setKey} onClear={() => save({ openai_key: null })} />
@@ -108,9 +115,9 @@ export function AiProviderCard({ onChange, onPick, onDraft, version = 0 }: { onC
         </div>
       )}
       <div className="row">
-        <button className="btn secondary" onClick={() => save()}>
+        {effective !== 'groq' && <button className="btn secondary" onClick={() => save()}>
           Anbieter speichern
-        </button>
+        </button>}
         {effective === 'openai' && (
           <button
             className="btn secondary"

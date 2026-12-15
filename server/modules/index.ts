@@ -15,6 +15,9 @@ import { folegoAdSourceModule } from './folego-ad-source.js';
 import { folegoWaReportModule } from './folego-wa-report.js';
 import { folegoClientDashModule } from './folego-client-dash.js';
 import { folegoAdAccountsModule } from './folego-ad-accounts.js';
+import { folegoProspectModule } from './folego-prospect.js';
+import { folegoBlastModule } from './folego-blast.js';
+import { folegoTeamModule } from './folego-team.js'; // Fork
 import { folegoHomeModule } from './folego-home.js';
 import { formsModule } from './forms.js';
 import { formLibraryModule } from './form-library.js';
@@ -388,7 +391,7 @@ export const MODULES: Module[] = [
   invoiceZugferdModule,
   reputationModule,
   dashboardModule,
-  folegoHomeModule, folegoMetaPickModule, folegoAdSourceModule, folegoWaReportModule, folegoClientDashModule, folegoAdAccountsModule,
+  folegoHomeModule, folegoMetaPickModule, folegoAdSourceModule, folegoWaReportModule, folegoClientDashModule, folegoAdAccountsModule, folegoBlastModule, folegoTeamModule, folegoProspectModule,
  
   ghlImportModule,
   agencyModule,

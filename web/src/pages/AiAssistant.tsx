@@ -58,8 +58,8 @@ export function AiSettings() {
   if (!s || !info.data) return info.error ? <Empty>{info.error}</Empty> : <Spinner />;
   const d = info.data;
   // OpenAI chosen (modules/ai-providers.ts): the Anthropic key and model fields step aside.
-  const savedOpenai = d.provider?.id === 'openai';
-  const openai = (picked ?? d.provider?.id) === 'openai';
+  const savedOpenai = !!d.provider && d.provider.id !== 'anthropic'; // qualquer outro provedor: OpenAI, Groq…
+  const openai = (picked ?? d.provider?.id ?? 'anthropic') !== 'anthropic'; // Fork: Groq também esconde os campos da Anthropic
   const set = (p: any) => setS({ ...s, ...p });
   const save = async (extra: any = {}) => {
     // An unsaved provider choice (and OpenAI key/model) is saved first, so „einschalten“ checks the right key.
@@ -92,8 +92,8 @@ export function AiSettings() {
           <strong>KI-Assistent {d.settings.enabled ? <Badge tone="green">an</Badge> : <Badge>aus</Badge>}</strong>
           <div className="muted small">
             {d.settings.enabled
-              ? `${savedOpenai ? `OpenAI · ${d.provider.model}` : (d.models.find((m: any) => m.id === d.settings.model)?.label ?? d.settings.model)} · Live-Chat-Bot: ${MODES.find(([k]) => k === d.settings.bot_mode)?.[1]}${d.settings.bot_mode !== 'off' ? (d.bot_active_now ? ' (antwortet gerade)' : ' (schweigt gerade)') : ''}`
-              : `Vorschläge, Zusammenfassungen und Chat-Bot mit ${savedOpenai ? 'OpenAI (GPT)' : 'Claude'} – mit deinem eigenen ${savedOpenai ? 'OpenAI' : 'Anthropic'}-Schlüssel.`}
+              ? `${savedOpenai ? `${d.provider.label} · ${d.provider.model}` : (d.models.find((m: any) => m.id === d.settings.model)?.label ?? d.settings.model)} · Live-Chat-Bot: ${MODES.find(([k]) => k === d.settings.bot_mode)?.[1]}${d.settings.bot_mode !== 'off' ? (d.bot_active_now ? ' (antwortet gerade)' : ' (schweigt gerade)') : ''}`
+              : `Vorschläge, Zusammenfassungen und Chat-Bot mit ${savedOpenai ? d.provider.label : 'Claude'} – mit deinem eigenen ${savedOpenai ? d.provider.label : 'Anthropic'}-Schlüssel.`}
           </div>
         </div>
         <div className="ai-usage-mini">

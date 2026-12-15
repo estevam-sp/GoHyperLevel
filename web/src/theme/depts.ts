@@ -32,6 +32,9 @@ export const DEPT_OF_ROUTE: Record<string, DeptId> = {
   dashboard: 'crm',
   boards: 'crm',
   workspace: 'crm',
+  prospecting: 'crm',
+  connections: 'system', // Fork
+  members: 'system', // Fork
   reports: 'crm',
   project: 'crm',
   conversations: 'inbox',

@@ -4767,6 +4767,8 @@ export const ERRORS_PT: Record<string, string> = {
   "Team-Chat": "Chat da equipe",
   "Office (Dokumente, Tabellen, Präsentationen, PDF)": "Office (documentos, planilhas, apresentações, PDF)",
   "Einstellungen des Sub-Accounts": "Configurações da subconta",
+  "Kanäle verbinden (WhatsApp, Meta, Google)": "Conectar canais (WhatsApp, Meta, Google)", // Fork
+  "Benutzer des Sub-Accounts verwalten": "Gerenciar os usuários da subconta", // Fork
 };
 
 /** O texto em português de uma mensagem de erro em alemão. */

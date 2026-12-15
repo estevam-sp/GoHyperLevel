@@ -12,6 +12,8 @@ export default {
   Anrufe: 'Calls',
   Kalender: 'Calendar',
   Kontakte: 'Contacts',
+  Prospektion: 'Prospecting',
+  Verbindungen: 'Connections',
   Firmen: 'Companies',
   Objekte: 'Objects',
   Opportunities: 'Opportunities',

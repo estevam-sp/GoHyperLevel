@@ -29,7 +29,7 @@ import {
   META_ADS_VERSION,
 } from '../services/ads-store.js';
 import { STATE_TTL_MS, authorizeUrl, exchangeCode, idTokenClaims, pkcePair, revokeToken, signState, verifyState, type Purpose, type StatePayload } from '../services/oauth.js';
-import { canManageLocation, clientConfig } from './oauth-connect.js';
+import { canConnectChannels, clientConfig } from './oauth-connect.js';
 
 /**
  * Connections of the ads manager: per sub-account Meta (Facebook Login → long-lived token, ad account, Page, pixel)
@@ -229,7 +229,6 @@ export const adsConnectModule: Module = {
     });
 
     // --- OAuth: callback -----------------------------------------------------------------------------------------
-    const back = (params: Record<string, string>) => redirect(`${RETURN_TO}?${new URLSearchParams(params)}`);
 
     router.get('/oauth/ads/:platform/callback', 'public', async (ctx: Ctx) => {
       const platform = ctx.params.platform as Platform;
@@ -237,6 +236,8 @@ export const adsConnectModule: Module = {
       const sid = ctx.cookies[SESSION_COOKIE];
       const user = sid ? db.get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`, sha256(sid), now()) : undefined;
       if (!user) return html(messagePage('Nicht angemeldet', 'Bitte zuerst anmelden und dann noch einmal verbinden.'), 401);
+      // Fork: logins de cliente voltam para a tela Conexões (a de Anúncios exige a área de campanhas).
+      const back = (params: Record<string, string>) => redirect(`${user.role === 'admin' ? RETURN_TO : '/app/connections'}?${new URLSearchParams(params)}`);
       let payload: StatePayload;
       try {
         payload = verifyState(app.config.secret, String(ctx.query.get('state') ?? ''), { sessionHash: sha256(sid!) });
@@ -248,7 +249,7 @@ export const adsConnectModule: Module = {
       db.run('DELETE FROM ads_oauth_pending WHERE nonce = ?', payload.n);
       if (!pending || pending.user_id !== user.id || pending.platform !== platform || Date.parse(pending.expires_at) < Date.now()) return back({ oauth: 'error', msg: 'Die Anmeldung ist abgelaufen oder wurde schon benutzt – bitte noch einmal verbinden' });
       const locationId: string = pending.location_id;
-      if (!canManageLocation(fullUser(user), locationId)) return back({ oauth: 'error', msg: 'Kein Zugriff auf die Einstellungen dieses Sub-Accounts' });
+      if (!canConnectChannels(fullUser(user), locationId)) return back({ oauth: 'error', msg: 'Kein Zugriff auf die Einstellungen dieses Sub-Accounts' });
       if (ctx.query.get('error')) {
         const denied = ['access_denied', 'user_denied'].includes(String(ctx.query.get('error_reason') ?? ctx.query.get('error')));
         return back({ oauth: 'error', msg: denied ? 'Zugriff wurde nicht erlaubt' : `${platform === 'meta' ? 'Meta' : 'Google'}: ${String(ctx.query.get('error_description') || ctx.query.get('error')).slice(0, 200)}` });

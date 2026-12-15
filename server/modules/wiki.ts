@@ -1,3 +1,4 @@
+import { forLang, isPt } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Module } from '../core/app.js';
@@ -261,7 +262,7 @@ export const wikiModule: Module = {
         pages: pages.map((p) => ({ id: p.id, space_id: p.space_id, parent_id: p.parent_id, position: p.position, title: p.title, icon: p.icon, updated_at: p.updated_at, updated_by_name: p.updated_by_name, favorite: fav.has(p.id), published: !!p.kb_article_id })),
       };
     });
-    router.get('/api/wiki/templates', 'location', () => WIKI_TEMPLATES.map((t) => ({ key: t.key, name: t.name, description: t.description, icon: t.icon, title: t.title, pages: 1 + (t.children?.length ?? 0) })));
+    router.get('/api/wiki/templates', 'location', (ctx) => forLang(ctx, WIKI_TEMPLATES).map((t) => ({ key: t.key, name: t.name, description: t.description, icon: t.icon, title: t.title, pages: 1 + (t.children?.length ?? 0) })));
     router.get('/api/wiki/people', 'location', (ctx) => teamUsers(app, ctx.locationId, 'wiki').map((u) => ({ id: u.id, name: u.name, admin: u.role === 'admin' })));
 
     router.post('/api/wiki/render', 'location', (ctx) => {
@@ -368,9 +369,9 @@ export const wikiModule: Module = {
       const b = ctx.body ?? {};
       const spaceId = str(b.space_id, 'Bereich', { required: true, max: 40 });
       const { space } = loadSpace(app, ctx, spaceId, 'edit');
-      const tpl = b.template ? templateByKey(String(b.template)) : undefined;
+      const tpl = b.template ? forLang(ctx, templateByKey(String(b.template))) : undefined;
       if (b.template && !tpl) throw bad('Unbekannte Vorlage');
-      const vars = { datum: new Date().toLocaleDateString('de-DE', { timeZone: app.location(ctx.locationId)?.timezone || 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' }), autor: actorOf(app, ctx).name, projekt: app.location(ctx.locationId)?.name ?? '' };
+      const vars = { datum: new Date().toLocaleDateString(isPt(ctx) ? 'pt-BR' : 'de-DE', { timeZone: app.location(ctx.locationId)?.timezone || 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' }), autor: actorOf(app, ctx).name, projekt: app.location(ctx.locationId)?.name ?? '' };
       const page = createPage(app, ctx, {
         spaceId: space.id,
         parentId: b.parent_id || null,

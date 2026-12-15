@@ -1,3 +1,4 @@
+import { forLang } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import type { Module } from '../core/app.js';
 import { HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
 import { id as newId, now } from '../core/util.js';
@@ -106,10 +107,10 @@ export const boardsTemplatesModule: Module = {
       const mine = db.all<TemplateRow>('SELECT * FROM board_templates WHERE location_id = ? ORDER BY updated_at DESC LIMIT 200', ctx.locationId).filter((r) => match(r.name, r.description) && (!cat || r.category === cat));
       const market = db.all<TemplateRow>("SELECT * FROM board_templates WHERE scope = 'marketplace' AND location_id <> ? ORDER BY installs DESC, published_at DESC LIMIT 200", ctx.locationId).filter((r) => match(r.name, r.description) && (!cat || r.category === cat));
       return {
-        starters: STARTERS.filter((s) => match(s.name, s.description)).map((s) => ({ key: s.key, name: s.name, description: s.description, icon: s.icon, accent: cleanAccent(s.accent) ?? '', widgets: s.widgets.length, preview: preview(s.widgets) })),
+        starters: forLang(ctx, STARTERS).filter((s) => match(s.name, s.description)).map((s) => ({ key: s.key, name: s.name, description: s.description, icon: s.icon, accent: cleanAccent(s.accent) ?? '', widgets: s.widgets.length, preview: preview(s.widgets) })),
         mine: mine.map((r) => out(ctx, r)),
         marketplace: market.map((r) => out(ctx, r)),
-        categories: TEMPLATE_CATEGORIES.map(([key, label]) => ({ key, label })),
+        categories: forLang(ctx, TEMPLATE_CATEGORIES.map(([key, label]) => ({ key, label }))),
         names: NAMES,
         can_publish: isAdmin(ctx),
       };

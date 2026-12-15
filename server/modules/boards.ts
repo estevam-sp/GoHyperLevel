@@ -1,3 +1,4 @@
+import { forLang } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import type { Module } from '../core/app.js';
 import { HttpError, bad, notFound, str, type Ctx, type RawResult } from '../core/http.js';
 import { now } from '../core/util.js';
@@ -181,7 +182,7 @@ export const boardsModule: Module = {
     };
 
     // --- catalogue, options, preferences (static paths first: they must win over /api/boards/:id) -----------------------------
-    router.get('/api/boards/widgets', 'location', () => ({
+    router.get('/api/boards/widgets', 'location', (ctx) => forLang(ctx, {
       widgets: reg.catalogue(),
       categories: CATEGORIES.map(([key, label]) => ({ key, label })),
       limits: { widgets: LIMITS.widgets, ops: LIMITS.ops },
@@ -332,7 +333,7 @@ export const boardsModule: Module = {
       }
       const key = String(b.template ?? '');
       if (!key) return { state: blank, template: '', summary: 'Board angelegt' };
-      const starter = starterByKey(key);
+      const starter = forLang(ctx, starterByKey(key));
       const saved = starter ? undefined : db.get<{ id: string; name: string; icon: string; accent: string; widgets: string; scope: string; location_id: string }>('SELECT id, name, icon, accent, widgets, scope, location_id FROM board_templates WHERE id = ?', key);
       if (!starter && !saved) throw notFound('Vorlage nicht gefunden');
       // A saved template belongs to its sub-account; only marketplace templates travel (and those need the consent route).
@@ -348,7 +349,7 @@ export const boardsModule: Module = {
       const b = ctx.body ?? {};
       const scope = b.scope === 'shared' ? 'shared' : 'personal';
       if (ctx.viaApiKey && !ctx.user && scope === 'personal') throw bad('Mit einem Schlüssel lassen sich nur geteilte Boards anlegen (scope: shared)');
-      const starter = b.template ? starterByKey(String(b.template)) : undefined;
+      const starter = b.template ? forLang(ctx, starterByKey(String(b.template))) : undefined;
       const name = cleanLine(str(b.name, 'Name', { max: LIMITS.name * 2 }), LIMITS.name) || starter?.name || 'Neues Board';
       const total = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM boards WHERE location_id = ?', ctx.locationId)!.n;
       if (total >= LIMITS.boardsPerLocation) throw bad(`Ein Sub-Account hat höchstens ${LIMITS.boardsPerLocation} Boards`);

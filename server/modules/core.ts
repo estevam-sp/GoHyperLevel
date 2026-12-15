@@ -46,7 +46,7 @@ function userOut(u: any) {
 }
 
 /** New passwords: 8 to 1024 characters (scrypt input stays bounded). */
-function checkPassword(v: unknown, field: string): string {
+export function checkPassword(v: unknown, field: string): string {
   const pw = str(v, field, { required: true });
   if (pw.length < 8) throw bad('Passwort braucht mindestens 8 Zeichen');
   if (pw.length > 1024) throw bad('Passwort ist zu lang');

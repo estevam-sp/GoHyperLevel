@@ -6,6 +6,20 @@
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE']);
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+// Fork: o nome do produto original nunca aparece na tela (o \b preserva "GoHyperLevel", o link do código-fonte).
+const rename = (s: string) => {
+  const own = document.documentElement.dataset.brand;
+  return s.replace(/\bHyperLevel\b/g, own && own !== 'HyperLevel' ? own : 'Fôlego CRM');
+};
+// Fork: frases que o servidor grava com data no meio, por isso não cabem no dicionário.
+const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^Wie die Agentur \((.+)\)$/, (m) => `Como a agência (${m[1]})`],
+  [/^„Wie die Agentur“ folgt dem Standard der Agentur \(gerade: (.+?)\)\. Vorschläge/, (m) => `“Como a agência” segue o padrão da agência (hoje: ${m[1]}). Sugestões, chat-bot, automações, agente de voz, reaproveitamento de vídeo e ditado usam esse provedor.`],
+  [/^Vorschläge, Zusammenfassungen und Chat-Bot mit (.+?) – mit deinem eigenen .+-Schlüssel\.$/, (m) => `Sugestões, resumos e chat-bot com ${m[1]} – com a sua própria chave.`],
+  [/^Vorgabe: (.+)$/, (m) => `Padrão: ${m[1] === 'maximal (xhigh)' ? 'máximo (xhigh)' : m[1]}`],
+  [/^(maximal \(xhigh\)|niedrig|mittel|hoch) · Vorgabe$/, (m) => `${{ niedrig: 'baixo', mittel: 'médio', hoch: 'alto' }[m[1]] ?? 'máximo (xhigh)'} · padrão`],
+  [/^(Erste|Weitere) Antwort überfällig \(fällig (.+)\)$/, (m) => `${m[1] === 'Erste' ? 'Primeira resposta' : 'Resposta'} atrasada (prazo ${m[2].replace(/(\d{2})\.(\d{2})\.(\d{4})/, '$1/$2/$3')})`],
+];
 
 export async function startDomTranslate(): Promise<void> {
   if (typeof document === 'undefined') return;
@@ -15,6 +29,7 @@ export async function startDomTranslate(): Promise<void> {
   const { UI_PT_EXTRA } = await import('./ui-pt-extra');
   const { UI_PT_SCREENS } = await import('./ui-pt-screens');
   const { UI_PT_FULL } = await import('./ui-pt-full');
+  const { UI_PT_REST } = await import('./ui-pt-rest');
   // Dicionário compartilhado do servidor (traduzido por um administrador) e cache deste navegador.
   const CACHE = 'folego.ui.pt.v1';
   try {
@@ -29,7 +44,7 @@ export async function startDomTranslate(): Promise<void> {
     /* sem rede ou sem login: segue com o que há */
   }
   // Os textos revisados do fork vêm por último: valem mais que a tradução automática guardada no cache ou no servidor.
-  for (const [k, v] of Object.entries({ ...UI_PT_FULL, ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA })) dict.set(norm(k), v);
+  for (const [k, v] of Object.entries({ ...UI_PT_REST, ...UI_PT_FULL, ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA })) dict.set(norm(k), v);
   const outs = new Set<string>();
   for (const v of dict.values()) outs.add(v);
   const german = new Set(GERMAN_WORDS);
@@ -111,12 +126,14 @@ export async function startDomTranslate(): Promise<void> {
   const hit = (raw: string) => {
     const k = norm(raw);
     if (k.length < 3) return undefined;
-    const v = dict.get(k);
+    let v = dict.get(k);
     if (v === undefined) {
-      want(k);
-      return undefined;
+      const rule = RULES.find(([re]) => re.test(k));
+      if (rule) v = rule[1](rule[0].exec(k)!);
+      else want(k);
     }
-    return v !== k ? v : undefined;
+    const out = rename(v ?? k);
+    return out !== k ? out : undefined;
   };
   const text = (n: Text) => {
     const p = n.parentElement;

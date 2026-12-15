@@ -1,0 +1,41 @@
+/* Fork Fôlego: celular com cara de app – header em uma linha, nada arrasta para o lado, conversa em tela cheia. */
+@media (max-width: 599.98px) {
+  html, body { overflow-x: hidden; overscroll-behavior-x: none; }
+  :root .main, :root .content { min-width: 0; overflow-x: clip; }
+
+  /* header: menu, foco, busca, sino, assistente e perfil na mesma linha */
+  :root:root .topbar { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding-left: 10px; padding-right: 10px; }
+  :root:root .topbar::after { display: none; }
+  :root:root .topbar > * { flex: none; }
+  :root:root .topbar > .search { flex: 1 1 0; min-width: 0; }
+  :root:root .topbar .search input { width: 100%; text-overflow: ellipsis; }
+  :root:root .topbar .btn.small { font-size: 0; gap: 0; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  :root:root .topbar .btn.small kbd { display: none; }
+
+  /* lista de conversas ocupa a tela até a barra de baixo */
+  :root:root .main:has(.inbox) .content { padding: 8px 8px 0; }
+  :root:root .inbox:not(.has-sel) { height: calc(100dvh - var(--tabbar-h) - 84px - var(--sat)); min-height: 420px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  :root:root .inbox:not(.has-sel) .list { max-height: none; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; border: 0; }
+  :root .inbox .ci-title { flex-wrap: wrap; row-gap: 8px; }
+
+  /* conversa aberta: tela cheia, só as mensagens rolam */
+  :root:root .inbox.has-sel { position: fixed; top: 0; left: 0; right: 0; height: calc(100dvh - var(--tabbar-h)); margin: 0; border: 0; border-radius: 0; padding-top: var(--sat); z-index: 24; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--panel); }
+  :root:root .inbox.has-sel:has(> .ai-panel) { grid-template-rows: minmax(60%, 1fr) auto; overflow-y: auto; }
+  :root:root .inbox.has-sel .thread { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  :root:root .inbox.has-sel .msgs { flex: 1 1 0; min-height: 140px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  :root .inbox .msgs .bubble { overflow-wrap: anywhere; }
+  html[data-keyboard='open'] .inbox.has-sel { top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); padding-top: 0; }
+  /* botões flutuantes ficariam em cima do campo de mensagem */
+  :root:root:has(.inbox.has-sel) :is(.phone-fab, .cmp-edge) { display: none; }
+
+  /* topo da conversa: o nome tem prioridade, os botões viram só ícone */
+  :root:root .inbox .thread .wa-head { flex-wrap: nowrap; min-width: 0; gap: 4px; padding: 10px 8px; }
+  :root .inbox .wa-head > .grow { flex: 1 1 0; min-width: 0; }
+  :root:root .inbox .wa-head .btn.inbox-back { font-size: 0; width: 28px; min-width: 28px; padding: 0; justify-content: center; border: 0; background: none; }
+  :root:root .inbox .wa-head .btn.inbox-back::before { content: '‹'; font-size: 26px; line-height: 1; }
+  :root:root .inbox .thread .wa-head .wa-avatar { width: 32px; height: 32px; min-width: 32px; }
+  :root .inbox .wa-head > .grow * { font-size: 14px; }
+  :root .inbox .wa-head > .grow * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root .inbox .wa-head .btn.ci-ai, :root .inbox .wa-head .ci-ai { font-size: 0; gap: 4px; padding: 0 8px; min-width: 0; }
+  :root .inbox .wa-head .conv-ficha { font-size: 0; gap: 0; width: 40px; min-width: 40px; padding: 0; justify-content: center; }
+}

@@ -173,11 +173,13 @@ export function templateOf(app: App, locationId: string, key: string): { data: T
   return { data: cleanTemplateData(json(row.data, {})), key: row.id };
 }
 
-export function createProject(app: App, locationId: string, b: any, actor: Actor): ProjectOut {
+export function createProject(app: App, locationId: string, b: any, actor: Actor, tr: <T>(v: T) => T = (v) => v): ProjectOut {
   const { db } = app;
   ensureDefaultProject(app, locationId);
   const f = cleanProject(app, locationId, b);
-  const tpl = b.template || b.template_id ? templateOf(app, locationId, String(b.template ?? b.template_id)) : undefined;
+  const tplKey = String(b.template ?? b.template_id ?? '');
+  const found = b.template || b.template_id ? templateOf(app, locationId, tplKey) : undefined;
+  const tpl = found && builtinTemplate(tplKey) ? tr(found) : found; // Fork: modelos prontos no idioma do usuário
   const t = now();
   const row = {
     id: newId(),

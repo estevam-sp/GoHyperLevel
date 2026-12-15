@@ -87,7 +87,7 @@ export function replySystem(o: { locationName: string; tone: string; formality: 
 
 Regeln:
 - Tonfall: ${tone.label} – ${tone.hint}. Anrede: ${FORMALITY[o.formality]}.
-- Antworte in der Sprache der Bewertung (Standard: Deutsch).
+- Antworte in der Sprache der Bewertung (Standard: brasilianisches Portugiesisch).
 - Länge: 2 bis 5 Sätze, höchstens 700 Zeichen. Reiner Text, kein Markdown, keine Aufzählung, keine Platzhalter wie [Name], keine Hashtags.
 - Beginne mit „Hallo <Vorname>,“ nur, wenn der Name wie ein Vorname aussieht; sonst „Hallo,“. Keine Grußformel am Ende – sie wird danach ergänzt.
 - Greife ein konkretes Detail aus der Bewertung auf, statt nur „Danke für Ihr Feedback“ zu schreiben.

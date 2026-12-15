@@ -4775,6 +4775,8 @@ export const ERRORS_EN: Record<string, string> = {
   "Team-Chat": "Team chat",
   "Office (Dokumente, Tabellen, Präsentationen, PDF)": "Office (documents, spreadsheets, presentations, PDF)",
   "Einstellungen des Sub-Accounts": "Sub-account settings",
+  "Kanäle verbinden (WhatsApp, Meta, Google)": "Connect channels (WhatsApp, Meta, Google)", // Fork
+  "Benutzer des Sub-Accounts verwalten": "Manage the sub-account’s users", // Fork
 };
 
 /** The English text of a German error message; unknown messages stay as they are. */

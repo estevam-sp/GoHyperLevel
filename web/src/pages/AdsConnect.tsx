@@ -6,7 +6,7 @@ import { fromCents, toCents } from './AdsKit';
 
 /** Verbindungen: Meta and Google Ads per login, choice of the ad account, the daily budget limit, and the agency's apps. */
 
-export function AdsConnections() {
+export function AdsConnections({ accountsOnly }: { accountsOnly?: boolean } = {}) { // Fork: accountsOnly = só os logins Meta/Google
   const { data, loading, reload } = useLoad(() => api.get<any>('/api/ads/connections'), []);
   const session = useSession();
 
@@ -27,11 +27,15 @@ export function AdsConnections() {
     <>
       <MetaCard c={data.meta} reload={reload} />
       <GoogleCard c={data.google} reload={reload} />
+      {!accountsOnly && (
+        <>
       <LimitCard cents={data.settings.max_daily_budget_cents} reload={reload} />
       {session.user.role === 'admin' && <AgencyCard />}
       <p className="muted small">
         Statt der Anmeldung geht auch ein Token von Hand (Systemnutzer bei Meta, Refresh-Token bei Google): <Link to="attribution/settings">Attribution → Tracking & Werbekonten</Link>. Die Verbindung dient auch den Werbeberichten.
       </p>
+        </>
+      )}
     </>
   );
 }

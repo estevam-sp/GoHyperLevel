@@ -1,5 +1,19 @@
 // Fork Fôlego: textos fixos que faltavam em ui-pt.ts (Conversas, equipe, IA, pontuação). Acrescente aqui.
 export const UI_PT_EXTRA: Record<string, string> = {
+  // Fork: tela do Assistente de IA.
+  "Einrichtung": "Configuração",
+  "aus": "desligado",
+  "Schnelle KI-Texte (KI-Assistent, Workflows, Telefon …)": "Textos rápidos de IA (assistente, automações, telefone …)",
+  "von": "de",
+  // Fork: passos do aviso "Adicionar à Tela de Início" (iPhone e iPad).
+  "Tippe unten auf Teilen (Quadrat mit Pfeil nach oben). Fehlt es, steht es unter ⋯.": "Toque em Compartilhar na parte de baixo (quadrado com seta para cima). Se não aparecer, está em ⋯.",
+  "Tippe oben rechts auf Teilen (Quadrat mit Pfeil nach oben).": "Toque em Compartilhar no canto superior direito (quadrado com seta para cima).",
+  "Tippe im Browser auf Teilen (Quadrat mit Pfeil nach oben) oder ⋯.": "No navegador, toque em Compartilhar (quadrado com seta para cima) ou em ⋯.",
+  "Wische nach unten und wähle „Zum Home-Bildschirm“.": "Deslize para baixo e escolha “Adicionar à Tela de Início”.",
+  "Lass „Als Web-App öffnen“ eingeschaltet und tippe auf „Hinzufügen“.": "Deixe “Abrir como App da Web” ligado e toque em “Adicionar”.",
+  "Öffne die App künftig vom Home-Bildschirm – nur dort gibt es Mitteilungen und Badge.": "Daqui em diante, abra o app pela tela inicial: só lá funcionam as notificações e o número no ícone.",
+  "Öffne diese Seite in Safari (Link kopieren oder „In Safari öffnen“ im Menü dieser App).": "Abra esta página no Safari (copie o link ou use “Abrir no Safari” no menu deste app).",
+  "Danach: Teilen → „Zum Home-Bildschirm“.": "Depois: Compartilhar → “Adicionar à Tela de Início”.",
   "Läuft mit den Rechten der Person, die ihn angelegt hat – nur in diesem Sub-Account.": "Roda com as permissões de quem o criou – só nesta subconta.",
   "wählen…": "escolher…",
   "Auftrag": "Tarefa",

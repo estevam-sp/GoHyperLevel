@@ -1,3 +1,4 @@
+import { forLang } from '../i18n/templates-pt.js'; // Fork: modelos em pt-BR
 import type { Module } from '../core/app.js';
 import { parseRows } from '../core/db.js';
 import { HttpError, bad, notFound, str } from '../core/http.js';
@@ -94,7 +95,7 @@ export const emailBuilderModule: Module = {
     const { db, router } = app;
     app.services.mcpTools = [...(app.services.mcpTools ?? []), ...TOOLS];
 
-    router.get('/api/email-builder/starters', 'location', () => STARTERS.map((s) => ({ key: s.key, name: s.name, description: s.description, subject: s.subject, design: s.build() })));
+    router.get('/api/email-builder/starters', 'location', (ctx) => forLang(ctx, STARTERS.map((s) => ({ key: s.key, name: s.name, description: s.description, subject: s.subject, design: s.build() }))));
 
     /** Renders a design like the server does on save – for API users and checks before sending. */
     router.post('/api/email-builder/render', 'location', (ctx) => {

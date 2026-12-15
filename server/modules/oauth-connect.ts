@@ -98,6 +98,11 @@ export function canManageLocation(user: User | undefined, locationId: string): b
   return user.locations.includes(locationId) && (!user.permissions || user.permissions.includes('settings'));
 }
 
+/** Fork: quem pode conectar canais (WhatsApp, Meta, Google Ads) sem ter as demais configurações. */
+export function canConnectChannels(user: User | undefined, locationId: string): boolean {
+  return canManageLocation(user, locationId) || (!!user && user.locations.includes(locationId) && !!user.permissions?.includes('channels'));
+}
+
 export const oauthConnectModule: Module = {
   name: 'oauth-connect',
   migrations: [

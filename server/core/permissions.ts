@@ -24,6 +24,8 @@ export const PERMISSIONS = {
   teamchat: 'Team-Chat',
   office: 'Office (Dokumente, Tabellen, Präsentationen, PDF)',
   settings: 'Einstellungen des Sub-Accounts',
+  channels: 'Kanäle verbinden (WhatsApp, Meta, Google)', // Fork
+  team: 'Benutzer des Sub-Accounts verwalten', // Fork
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -53,7 +55,7 @@ export function cleanPermissions(v: unknown): Permission[] | null {
 }
 
 /** Whether a list of areas grants `area` – also for lists stored before tasks became their own area. */
-export const grants = (perms: readonly string[], area: string) => perms.includes(area) || (area === 'tasks' && perms.includes('contacts'));
+export const grants = (perms: readonly string[], area: string) => perms.includes(area) || (area === 'tasks' && perms.includes('contacts')) || (area === 'channels' && perms.includes('settings')); // Fork: settings inclui os canais
 
 /**
  * Which area an API route belongs to. Lookups that other screens need (tag, field, pipeline,
@@ -126,6 +128,14 @@ const ROUTES: [prefix: string, perm: Permission, readableByAll?: boolean][] = [
   // Event tickets with ticket types, sales report and check-in (modules/ticket-events.ts).
   ['/api/ticket-events', 'calendars'],
   ['/api/contacts', 'contacts'],
+  ['/api/folego/prospect', 'contacts'], // Fork
+  ['/api/folego/blasts', 'campaigns'], // Fork
+  // Fork: conectar canais e gerir a equipe têm área própria (antes exigiam 'settings' / admin).
+  ['/api/settings/meta', 'channels'],
+  ['/api/settings/evolution', 'channels'],
+  ['/api/ads/connect', 'channels'],
+  ['/api/ads/connections', 'channels'],
+  ['/api/folego/team', 'team'],
   ['/api/notes', 'contacts'],
   ['/api/tasks', 'tasks'],
   ['/api/follow-ups', 'contacts'],

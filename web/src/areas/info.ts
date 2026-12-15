@@ -75,6 +75,8 @@ export const AREA_DESC: Record<string, string> = {
 export const AREA_BADGE: Record<string, string> = { 'ai-studio': 'Beta' };
 
 export const AREA_KEYWORDS: Record<string, string> = {
+  connections: 'conexoes whatsapp qr code meta instagram facebook conectar', // i18n-ignore Fork
+  members: 'equipe usuarios funcionarios permissoes acessos', // i18n-ignore Fork
   'ai-studio': 'App-Builder Lovable Bolt Vibe-Coding React Website KI Claude OpenAI OpenRouter BYOK veröffentlichen', // i18n-ignore
   opportunities: 'Opportunities Pipeline Verkaufschancen', // i18n-ignore
   conversations: 'Posteingang Inbox Nachrichten', // i18n-ignore

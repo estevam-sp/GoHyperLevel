@@ -49,6 +49,9 @@ const { KnowledgeBase } = lazyPages(() => import('./pages/KnowledgeBase'), 'Know
 const { Surveys } = lazyPages(() => import('./pages/Surveys'), 'Surveys');
 const { AppsHub } = lazyPages(() => import('./pages/Composio'), 'AppsHub');
 const { Reports } = lazyPages(() => import('./pages/Reports'), 'Reports');
+const { FolegoConnections } = lazyPages(() => import('./pages/FolegoConnections'), 'FolegoConnections'); // Fork
+const { FolegoTeam } = lazyPages(() => import('./pages/FolegoTeam'), 'FolegoTeam'); // Fork
+const { FolegoProspect } = lazyPages(() => import('./pages/FolegoProspect'), 'FolegoProspect'); // Fork
 const { Accounting } = lazyPages(() => import('./pages/Accounting'), 'Accounting');
 const { Inventory } = lazyPages(() => import('./pages/Inventory'), 'Inventory');
 const { Hr } = lazyPages(() => import('./pages/Hr'), 'Hr');
@@ -83,6 +86,7 @@ import { CommandPalette } from './nav';
 import { InstallHint, registerPwa } from './pwa';
 // iPhone, iPad and foldables (docs/ios-web-app.md): bottom bar, number on the app icon, viewport/keyboard handling; the rest is a lazy chunk.
 import './ios/ios.css';
+import './theme/folego-mobile.css'; // Fork: depois do ios.css para valer por cima
 import { useAppBadge } from './ios/badge';
 import { MasterDetail } from './ios/MasterDetail';
 import { modKey } from './ios/shortcuts';
@@ -144,6 +148,7 @@ const NAV: (['group', string] | NavItem)[] = [
   ['group', 'Kunden & Vertrieb'],
   ['contacts', 'contacts', 'Kontakte', 'contacts'],
   ['companies', 'company', 'Firmen', 'contacts'],
+  ['prospecting', 'contacts', 'Prospektion', 'contacts'], // Fork
   ['opportunities', 'opportunities', 'Opportunities', 'opportunities'],
   ['sales', 'trophy', 'Vertrieb', 'opportunities'],
   ['calendars', 'calendars', 'Kalender', 'calendars'],
@@ -211,6 +216,8 @@ const NAV: (['group', string] | NavItem)[] = [
   ['umzug', 'umzug', 'Umzug', 'settings'],
   ['academy', 'academy', 'Akademie', '*'],
   ['trash', 'trash', 'Papierkorb', '*'],
+  ['connections', 'apps', 'Verbindungen', 'channels'], // Fork
+  ['members', 'hr', 'Team', 'team'], // Fork
   ['settings', 'settings', 'Einstellungen', 'settings'],
 ];
 const NAV_ITEMS = NAV.filter((n): n is NavItem => n[0] !== 'group');
@@ -220,7 +227,7 @@ const NAV_CHILDREN: Record<string, ComponentType<{ cur: string[] }>> = { objects
 
 /** Route → its page, to load the chunk ahead of the click (hover, idle). Page() below renders them. */
 const ROUTE_PAGES: Record<string, unknown[]> = {
-  agency: [Agency], dashboard: [Dashboard], boards: [Boards], workspace: [Workspace], reports: [Reports], project: [Project], conversations: [Conversations], calls: [Calls], calendars: [Calendars],
+  agency: [Agency], dashboard: [Dashboard], boards: [Boards], workspace: [Workspace], reports: [Reports], prospecting: [FolegoProspect], connections: [FolegoConnections], members: [FolegoTeam], project: [Project], conversations: [Conversations], calls: [Calls], calendars: [Calendars],
   contacts: [Contacts, ContactDetail], companies: [Companies], objects: [ObjectsPage], opportunities: [Opportunities], sales: [Sales], tasks: [Tasks], pm: [Pm], time: [PmTime], profit: [PmProfit], tickets: [Tickets],
   'help-center': [KnowledgeBase], surveys: [Surveys], campaigns: [Campaigns], workflows: [Workflows], social: [Social], 'video-studio': [VideoStudio],
   'ki-studio': [KiStudio], 'ai-studio': [AiStudio], attribution: [Attribution], ads: [AdsManager], 'lead-scoring': [LeadScoring], funnels: [Funnels], forms: [Forms], courses: [Courses],
@@ -302,6 +309,12 @@ function Page({ route, session }: { route: string[]; session: Session }) {
       return session.user.role === 'admin' ? <Agency tab={id} /> : <p>{t('Nur für die Agentur.')}</p>;
     case 'dashboard':
       return <Dashboard />;
+    case 'connections':
+      return <FolegoConnections />;
+    case 'members':
+      return <FolegoTeam />;
+    case 'prospecting':
+      return <FolegoProspect />;
     case 'reports':
       return <Reports path={route.slice(1)} />;
     case 'project':

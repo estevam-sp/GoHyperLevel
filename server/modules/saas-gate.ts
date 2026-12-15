@@ -41,7 +41,7 @@ function checkStock(app: App, locationId: string, k: StockKey, ctx: Ctx) {
 }
 
 /** Member logins are what the "users" limit counts; admins never count. */
-function checkUsers(app: App, ctx: Ctx) {
+export function checkUsers(app: App, ctx: Ctx) {
   const b = ctx.body ?? {};
   if (!Array.isArray(b.locations)) return;
   const existing = ctx.method === 'PATCH' ? app.db.get('SELECT * FROM users WHERE id = ?', ctx.path.split('/').pop()) : undefined;
