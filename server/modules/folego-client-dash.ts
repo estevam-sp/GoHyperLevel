@@ -19,8 +19,21 @@ export const SECTIONS = [
   ['creatives', 'Conjuntos de anúncios e criativos em destaque'],
   ['crm', 'Funil de vendas (CRM)'],
 ] as const;
-const PERIODS: [string, string][] = [['7d', '7 dias'], ['14d', '14 dias'], ['30d', '30 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado']];
+const PERIODS: [string, string][] = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['7d', '7 dias'], ['14d', '14 dias'], ['30d', '30 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado']];
 const KEYS = METRICS.map((m) => m[0]) as string[];
+
+/** Datas escolhidas pela pessoa que vê o link: "AAAA-MM-DD_AAAA-MM-DD", no máximo 366 dias, nunca depois de hoje. */
+const ymdOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
+export function customRange(from: string, to: string, today: string): string {
+  if (!ymdOk(from) || !ymdOk(to)) return '';
+  const end = to > today ? today : to;
+  if (from > end || Date.parse(`${end}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`) > 366 * 864e5) return '';
+  return `${from}_${end}`;
+}
+const rangeOf = (period: string, today: string) => {
+  const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(period);
+  return m ? { from: m[1], to: m[2] } : periodOf(period, today);
+};
 
 interface Config {
   name: string;
@@ -87,6 +100,7 @@ nav{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:flex
 nav a{color:#d7dae2;text-decoration:none;padding:5px 13px;border-radius:999px;font-size:12.5px;white-space:nowrap}
 nav a.on{background:#0450c8;color:#fff;font-weight:600}
 @media(max-width:760px){.hero{flex-direction:column;align-items:flex-start;gap:16px;padding:22px}.hero .hl{border-right:0;padding-right:0}.hero .logo{width:140px}nav{align-self:flex-start;justify-content:flex-start}}
+.range{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;font-size:13.5px}.range label{display:flex;align-items:center;gap:8px;color:#5b6475}.range input{font:inherit;padding:6px 8px;border:1px solid #cfd7e6;border-radius:8px;color:#12151b}.range button{font:inherit;font-weight:600;border:0;border-radius:8px;background:#0445af;color:#fff;padding:7px 16px;cursor:pointer}
 .kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .card{background:#fff;border:1px solid #dfe5f1;border-radius:16px;padding:16px;min-width:0}
 .kpis .card small{color:#5b6475;font-size:12.5px}.kpis .card strong{display:block;font-size:22px;letter-spacing:-.02em;margin-top:2px}
@@ -117,7 +131,7 @@ footer{text-align:center;color:#7a8294;font-size:12px;padding:6px}
 `;
 
 /** Troca o período sem recarregar: busca a página e substitui só o conteúdo; sem script, os links continuam funcionando. */
-const SCRIPT = `(function(){var m=document.querySelector('main');if(!m||!window.fetch||!window.DOMParser)return;document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('nav a');if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();var u=a.href;m.classList.add('busy');fetch(u,{credentials:'same-origin',headers:{'x-partial':'1'}}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){var d=new DOMParser().parseFromString(t,'text/html');var n=d.querySelector('main');if(!n)throw 0;m.innerHTML=n.innerHTML;history.replaceState(null,'',u);document.title=d.title;m.classList.remove('busy')}).catch(function(){location.href=u})})})();`;
+const SCRIPT = `(function(){var m=document.querySelector('main');if(!m||!window.fetch||!window.DOMParser)return;function go(u){m.classList.add('busy');fetch(u,{credentials:'same-origin',headers:{'x-partial':'1'}}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){var d=new DOMParser().parseFromString(t,'text/html');var n=d.querySelector('main');if(!n)throw 0;m.innerHTML=n.innerHTML;history.replaceState(null,'',u);document.title=d.title;m.classList.remove('busy')}).catch(function(){location.href=u})}document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('nav a');if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();go(a.href)});document.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.classList.contains('range'))return;e.preventDefault();go(f.action.split('?')[0]+'?'+new URLSearchParams(new FormData(f)).toString())})})();`;
 
 const shell = (title: string, body: string, nonce = '') =>
   `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}${nonce ? `<script nonce="${nonce}">${SCRIPT}</script>` : ''}</body></html>`;
@@ -148,8 +162,9 @@ export function renderPage(c: Config, d: PageData, base: string, period: string,
   const money = (cents: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: d.currency }).format(cents / 100);
   const parts: string[] = [];
   parts.push(
-    `<header class="hero"><img class="mark" src="/brand/folego-mark.svg" alt="" aria-hidden="true"><div class="hl"><img class="logo" src="/brand/folego-logo-white.svg" alt="Fôlego Marketing"></div><div class="ht"><small>Resultados das campanhas</small><h1><b>${esc(c.name)}</b></h1><small>${br(d.from)} a ${br(d.to)}</small>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}</div><nav aria-label="Período">${PERIODS.map(([k, label]) => `<a class="${k === period ? 'on' : ''}" href="${base}?p=${k}">${label}</a>`).join('')}</nav></header>`,
+    `<header class="hero"><img class="mark" src="/brand/folego-mark.svg" alt="" aria-hidden="true"><div class="hl"><img class="logo" src="/brand/folego-logo-white.svg" alt="Fôlego Marketing"></div><div class="ht"><small>Resultados das campanhas</small><h1><b>${esc(c.name)}</b></h1><small>${d.from === d.to ? br(d.from) : `${br(d.from)} a ${br(d.to)}`}</small>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}</div><nav aria-label="Período">${PERIODS.map(([k, label]) => `<a class="${k === period ? 'on' : ''}" href="${base}?p=${k}">${label}</a>`).join('')}</nav></header>`,
   );
+  parts.push(`<form class="range card" method="get" action="${base}"><label>De <input type="date" name="from" value="${esc(d.from)}" required></label><label>até <input type="date" name="to" value="${esc(d.to)}" required></label><button>Ver período</button></form>`);
   parts.push(`<div class="kpis">${chosen.map(([k, label]) => `<div class="card"><small>${label}</small><strong>${esc(f[k](d.total))}</strong></div>`).join('')}</div>`);
 
   const blocks: string[] = [];
@@ -287,7 +302,7 @@ export const folegoClientDashModule: Module = {
     };
 
     const collect = async (loc: string, c: Config, period: string): Promise<PageData> => {
-      const { from, to } = periodOf(period, ymdInTz(new Date(), tzOf(loc)));
+      const { from, to } = rangeOf(period, ymdInTz(new Date(), tzOf(loc)));
       const { rows, linked, account } = await collectCampaigns(app, loc, c.account_id, from, to);
       if (!linked.token || !account) throw bad('Nenhuma conta de anúncios conectada nesta subconta (Anúncios → Conexões)');
       const range = JSON.stringify({ since: from, until: to });
@@ -427,10 +442,12 @@ export const folegoClientDashModule: Module = {
       if (!r) return gone();
       if (!unlocked(ctx, r)) return login(r);
       const asked = ctx.query.get('p') ?? '';
-      const period = PERIODS.some((p) => p[0] === asked) ? asked : r.config.period;
+      const custom = customRange(ctx.query.get('from') ?? '', ctx.query.get('to') ?? '', ymdInTz(new Date(), tzOf(r.location_id)));
+      const period = custom || (PERIODS.some((p) => p[0] === asked) ? asked : r.config.period);
       const key = `${r.id}|${period}`;
       let hit = cache.get(key);
       if (!hit || Date.now() - hit.at > 600_000) {
+        if (custom && tooMany(`range:${ctx.ip}`, 20)) return message('Aguarde um instante', 'Muitas consultas de datas seguidas. Tente de novo em um minuto.', 429);
         try {
           hit = { at: Date.now(), data: await collect(r.location_id, r.config, period) };
         } catch {

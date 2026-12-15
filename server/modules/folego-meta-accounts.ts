@@ -12,7 +12,21 @@ export interface MetaAccount {
 
 const FIELDS = 'account_id,name,account_status';
 
-export async function allAdAccounts(app: App, token: string): Promise<MetaAccount[]> {
+// Guardada por 5 minutos (e uma só busca por vez): a lista leva vários segundos e a tela do dashboard pede toda vez que abre.
+const memos = new WeakMap<App, Map<string, { at: number; p: Promise<MetaAccount[]> }>>();
+export function allAdAccounts(app: App, token: string): Promise<MetaAccount[]> {
+  let memo = memos.get(app);
+  if (!memo) memos.set(app, (memo = new Map()));
+  const hit = memo.get(token);
+  if (hit && Date.now() - hit.at < 300_000) return hit.p;
+  const p = fetchAllAdAccounts(app, token);
+  memo.set(token, { at: Date.now(), p });
+  p.catch(() => memo!.delete(token));
+  if (memo.size > 20) memo.delete(memo.keys().next().value as string);
+  return p;
+}
+
+async function fetchAllAdAccounts(app: App, token: string): Promise<MetaAccount[]> {
   const api = metaApi(fetcherOf(app), META_ADS_VERSION, token, 20_000);
   const found = new Map<string, MetaAccount>();
   const add = (list: any[], business: string) => {
@@ -36,11 +50,15 @@ export async function allAdAccounts(app: App, token: string): Promise<MetaAccoun
   await pages(`me/adaccounts?fields=${FIELDS},business{name}`).catch(() => {});
   // Contas dos clientes que estão no Business Manager (precisa da permissão business_management; sem ela segue só com as de cima).
   const biz = await api.call<any>('GET', 'me/businesses?fields=id,name&limit=50').catch(() => null);
-  for (const b of Array.isArray(biz?.data) ? biz.data : []) {
-    const bid = encodeURIComponent(String(b.id ?? ''));
-    if (!bid) continue;
-    await pages(`${bid}/owned_ad_accounts?fields=${FIELDS}`, String(b.name ?? '')).catch(() => {});
-    await pages(`${bid}/client_ad_accounts?fields=${FIELDS}`, String(b.name ?? '')).catch(() => {});
-  }
+  await Promise.all(
+    (Array.isArray(biz?.data) ? biz.data : []).map(async (b: any) => {
+      const bid = encodeURIComponent(String(b.id ?? ''));
+      if (!bid) return;
+      await Promise.all([
+        pages(`${bid}/owned_ad_accounts?fields=${FIELDS}`, String(b.name ?? '')).catch(() => {}),
+        pages(`${bid}/client_ad_accounts?fields=${FIELDS}`, String(b.name ?? '')).catch(() => {}),
+      ]);
+    }),
+  );
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }

@@ -7,7 +7,7 @@ import { ymdInTz, zonedToUtc } from '../core/time.js';
 import { id, now } from '../core/util.js';
 import { metaApi } from '../services/ads-meta.js';
 import { allAdAccounts } from './folego-meta-accounts.js';
-import { mapMetaRow } from '../services/ads.js';
+import { mapMetaRow, metaLeadSplit, metaLinkStats } from '../services/ads.js';
 import { META_ADS_VERSION, fetcherOf, loadConnection, metaCreds } from '../services/ads-store.js';
 
 export const METRICS = [
@@ -19,12 +19,20 @@ export const METRICS = [
   ['cost_conversation', 'Custo por conversa'],
   ['leads', 'Leads'],
   ['cpl', 'Custo por lead (CPL)'],
+  ['leads_form', 'Leads de formulário (Meta)'],
+  ['cpl_form', 'Custo por lead de formulário'],
+  ['leads_site', 'Leads do site (pixel)'],
+  ['cpl_site', 'Custo por lead do site'],
+  ['link_clicks', 'Cliques no link'],
+  ['lp_views', 'Visualizações da página de destino'],
+  ['cpc', 'CPC (custo por clique)'],
+  ['cpm', 'CPM (custo por mil impressões)'],
   ['sales', 'Vendas'],
   ['revenue', 'Receita'],
   ['roas', 'ROAS'],
 ] as const;
 const KEYS = METRICS.map((m) => m[0]) as string[];
-const PERIODS = ['yesterday', '7d', '14d', '30d', 'month', 'last_month'];
+const PERIODS = ['today', 'yesterday', '7d', '14d', '30d', 'month', 'last_month'];
 const FREQUENCIES = ['daily', 'weekly', 'monthly'];
 
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -33,6 +41,7 @@ const br = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
 /** Período coberto, sempre em dias completos (até ontem). */
 export function periodOf(period: string, today: string): { from: string; to: string } {
   const yesterday = addDays(today, -1);
+  if (period === 'today') return { from: today, to: today };
   if (period === 'yesterday') return { from: yesterday, to: yesterday };
   if (period === 'month') return { from: `${yesterday.slice(0, 7)}-01`, to: yesterday };
   if (period === 'last_month') {
@@ -64,6 +73,10 @@ export function recipientOf(v: string): string {
 }
 
 export interface Totals {
+  leads_form?: number;
+  leads_site?: number;
+  link_clicks?: number;
+  lp_views?: number;
   spend_cents: number;
   impressions: number;
   clicks: number;
@@ -114,10 +127,10 @@ export async function metaGet(app: App, token: string, account: string, path: st
 
 export const rowFromMeta = (row: any) => {
   const m = mapMetaRow(row);
-  return { id: m.campaign_id, name: m.campaign_name || m.campaign_id, date: m.date, currency: m.currency, spend_cents: m.spend_cents, impressions: m.impressions, clicks: m.clicks, conversations: conversationsOf(row.actions), leads: m.leads, sales: 0, revenue_cents: 0 };
+  return { id: m.campaign_id, name: m.campaign_name || m.campaign_id, date: m.date, currency: m.currency, spend_cents: m.spend_cents, impressions: m.impressions, clicks: m.clicks, conversations: conversationsOf(row.actions), leads: m.leads, ...(({ form, site }) => ({ leads_form: form, leads_site: site }))(metaLeadSplit(row.actions)), ...metaLinkStats(row.actions), sales: 0, revenue_cents: 0 };
 };
 
-export type CampaignRow = Omit<ReturnType<typeof rowFromMeta>, 'date'> & { platform?: string };
+export type CampaignRow = Omit<ReturnType<typeof rowFromMeta>, 'date' | 'leads_form' | 'leads_site' | 'link_clicks' | 'lp_views'> & Partial<Pick<Totals, 'leads_form' | 'leads_site' | 'link_clicks' | 'lp_views'>> & { platform?: string };
 
 /** Totais por campanha da conta escolhida ('' = a ligada). Vendas, receita, leads do CRM e Google só valem para a ligada. */
 export async function collectCampaigns(app: App, loc: string, accountId: string, from: string, to: string) {
@@ -148,7 +161,7 @@ export async function collectTotals(app: App, token: string, account: string, fr
 
 export function totalsOf(rows: Totals[]): Totals {
   return rows.reduce<Totals>(
-    (s, r) => ({ spend_cents: s.spend_cents + r.spend_cents, impressions: s.impressions + r.impressions, clicks: s.clicks + r.clicks, conversations: s.conversations + r.conversations, leads: s.leads + r.leads, sales: s.sales + r.sales, revenue_cents: s.revenue_cents + r.revenue_cents }),
+    (s, r) => ({ spend_cents: s.spend_cents + r.spend_cents, impressions: s.impressions + r.impressions, clicks: s.clicks + r.clicks, conversations: s.conversations + r.conversations, leads: s.leads + r.leads, leads_form: (s.leads_form ?? 0) + (r.leads_form ?? 0), leads_site: (s.leads_site ?? 0) + (r.leads_site ?? 0), link_clicks: (s.link_clicks ?? 0) + (r.link_clicks ?? 0), lp_views: (s.lp_views ?? 0) + (r.lp_views ?? 0), sales: s.sales + r.sales, revenue_cents: s.revenue_cents + r.revenue_cents }),
     { spend_cents: 0, impressions: 0, clicks: 0, conversations: 0, leads: 0, sales: 0, revenue_cents: 0 },
   );
 }
@@ -167,6 +180,14 @@ export function formatters(currency: string): Record<string, (t: Totals) => stri
     cost_conversation: (t) => per(t.spend_cents, t.conversations),
     leads: (t) => int(t.leads),
     cpl: (t) => per(t.spend_cents, t.leads),
+    leads_form: (t) => int(t.leads_form ?? 0),
+    cpl_form: (t) => per(t.spend_cents, t.leads_form ?? 0),
+    leads_site: (t) => int(t.leads_site ?? 0),
+    cpl_site: (t) => per(t.spend_cents, t.leads_site ?? 0),
+    link_clicks: (t) => int(t.link_clicks ?? 0),
+    lp_views: (t) => int(t.lp_views ?? 0),
+    cpc: (t) => per(t.spend_cents, t.clicks),
+    cpm: (t) => (t.impressions ? money(Math.round((t.spend_cents / t.impressions) * 1000)) : '–'),
     sales: (t) => int(t.sales),
     revenue: (t) => money(t.revenue_cents),
     roas: (t) => (t.spend_cents ? (t.revenue_cents / t.spend_cents).toFixed(2).replace('.', ',') : '–'),

@@ -47,6 +47,21 @@ export function metaLeads(actions: unknown): number {
   return get('lead') || get('onsite_conversion.lead_grouped') + get('offsite_conversion.fb_pixel_lead');
 }
 
+/** Fork: leads separados por origem — formulário da Meta (onsite) e site (pixel). */
+export function metaLeadSplit(actions: unknown): { form: number; site: number } {
+  const list = Array.isArray(actions) ? actions : [];
+  const get = (t: string) => int(list.find((a: any) => a?.action_type === t)?.value);
+  const site = get('offsite_conversion.fb_pixel_lead');
+  return { form: get('onsite_conversion.lead_grouped') || Math.max(0, get('lead') - site), site };
+}
+
+/** Fork: cliques no link e visualizações da página de destino. */
+export function metaLinkStats(actions: unknown): { link_clicks: number; lp_views: number } {
+  const list = Array.isArray(actions) ? actions : [];
+  const get = (t: string) => int(list.find((a: any) => a?.action_type === t)?.value);
+  return { link_clicks: get('link_click'), lp_views: get('landing_page_view') };
+}
+
 export function mapMetaRow(r: any): AdsDay {
   return {
     campaign_id: String(r.campaign_id ?? ''),

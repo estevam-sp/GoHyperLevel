@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, dt } from '../api';
 import { Check, Empty, Field, Input, Modal, Select, Spinner, act, confirmAsk, toast, useLoad } from '../ui';
 
-const PERIODS: [string, string][] = [['7d', 'Últimos 7 dias'], ['14d', 'Últimos 14 dias'], ['30d', 'Últimos 30 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado']];
+const PERIODS: [string, string][] = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['7d', 'Últimos 7 dias'], ['14d', 'Últimos 14 dias'], ['30d', 'Últimos 30 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado']];
 const BLANK = { name: '', account_id: '', account_name: '', metrics: ['spend', 'conversations', 'cost_conversation', 'leads', 'cpl', 'impressions', 'clicks'], sections: ['funnel', 'chart', 'active', 'table', 'creatives'], pipeline_id: '', period: '30d', intro: '', password: '', remove_password: false };
 
 export function FolegoClientDash() {
@@ -86,17 +86,17 @@ export function FolegoClientDash() {
           <Field label="Nome (o cliente vê)">
             <Input value={form.name} onChange={(v) => set('name', v)} placeholder="Ex.: Uchaki — campanhas" />
           </Field>
-          <Field label="Conta de anúncios" hint={accounts.error || (accounts.data && !accounts.data.accounts.length ? 'Conecte a Meta em Anúncios → Conexões desta subconta.' : 'Vendas e receita do CRM só aparecem para a conta ligada a esta subconta.')}>
+          <Field label="Conta de anúncios" hint={accounts.error || (accounts.loading ? 'Carregando as contas da Meta… pode levar alguns segundos.' : accounts.data && !accounts.data.accounts.length ? 'Conecte a Meta em Anúncios → Conexões desta subconta.' : 'Vendas e receita do CRM só aparecem para a conta ligada a esta subconta.')}>
             <Select
               value={form.account_id}
               onChange={(v) => setForm((f: any) => ({ ...f, account_id: v, account_name: accounts.data?.accounts.find((a: any) => a.id === v)?.name ?? '' }))}
-              options={[['', 'A conta ligada a esta subconta'], ...(accounts.data?.accounts ?? []).map((a: any) => [a.id, a.name] as [string, string])]}
+              options={[['', accounts.loading ? 'Carregando contas…' : 'A conta ligada a esta subconta'], ...(accounts.data?.accounts ?? []).map((a: any) => [a.id, a.name] as [string, string])]}
             />
           </Field>
           <Field label="Período que abre primeiro">
             <Select value={form.period} onChange={(v) => set('period', v)} options={PERIODS} />
           </Field>
-          <Field label="Dados que aparecem">
+          <Field label="Dados que aparecem" hint="“Leads” soma tudo. Marque também “Leads de formulário (Meta)” e “Leads do site (pixel)” para separar a origem. Em quem abre o link, as datas são escolhidas na própria página.">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
               {metrics.map((m: any) => (
                 <Check key={m.key} label={m.label} checked={form.metrics.includes(m.key)} onChange={(on) => toggle('metrics', m.key, on)} />
