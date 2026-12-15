@@ -275,15 +275,26 @@ export const folegoClientDashModule: Module = {
       const top = ads.filter((a) => result(a) > 0).sort((x, y) => result(y) - result(x) || x.spend_cents / result(x) - y.spend_cents / result(y)).slice(0, 6);
       const ids = [...new Set([...top, ...ads.slice(0, 40)].map((a) => a.id))].slice(0, 50);
       if (ids.length) {
-        try {
-          const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 30_000).call<any>('GET', `?${new URLSearchParams({ ids: ids.join(','), fields: 'creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url}' })}`);
-          for (const a of ads) {
-            const cr = r?.[a.id]?.creative;
-            a.image = String(cr?.thumbnail_url || cr?.image_url || '');
+        // Duas tentativas: miniaturas grandes e, se a Meta recusar essa sintaxe, o pedido simples. O motivo vai para o log.
+        const tries = ['creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url}', 'creative{thumbnail_url,image_url}'];
+        let lastError = '';
+        for (const fields of tries) {
+          try {
+            const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 30_000).call<any>('GET', `?${new URLSearchParams({ ids: ids.join(','), fields })}`);
+            for (const a of ads) {
+              const cr = r?.[a.id]?.creative;
+              a.image = String(cr?.thumbnail_url || cr?.image_url || '');
+            }
+            if (ads.some((a) => a.image)) {
+              lastError = '';
+              break;
+            }
+            lastError = 'a Meta respondeu sem nenhuma imagem';
+          } catch (e) {
+            lastError = (e as Error).message;
           }
-        } catch {
-          // Sem as imagens a lista ainda mostra os números.
         }
+        if (lastError) console.warn(`[painel] imagens dos criativos indisponíveis (conta ${account}): ${lastError}`);
       }
       const sets = new Map<string, { id: string; name: string; ads: AdItem[] }>();
       for (const a of ads) {
