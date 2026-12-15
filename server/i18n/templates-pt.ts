@@ -1,3 +1,4 @@
+import { GALLERY_PT } from './gallery-pt.js'; // Fork: galeria de e-mails
 /* i18n-ignore */
 // Fork: textos pt-BR dos modelos prontos (formulários, sites, projetos, wiki, painéis, e-mails).
 // Aplicado no servidor quando o usuário está em português, na listagem e na criação.
@@ -1585,6 +1586,8 @@ export const TEMPLATES_PT: Record<string, string> = {
   "Dein Termin steht": "Seu horário está marcado",
   "Du bekommst eine Bestätigung mit allen Details per E-Mail. Bis bald!": "Você recebe a confirmação com todos os detalhes por e-mail. Até breve!",
 };
+
+Object.assign(TEMPLATES_PT, GALLERY_PT);
 
 const SKIP = /^(id|key|type|slug|url|href|icon|color|bg|field|op|source|measure|group_by|viz|kind|stack|preset|collection_id|formula|accent|emoji|src|align|width)$/;
 

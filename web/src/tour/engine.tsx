@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { tourPt } from '../i18n/tour-pt';
 import { createPortal } from 'react-dom';
 import { Icon } from '../icons';
 import { can, useSession, type Session } from '../session';
@@ -134,7 +135,7 @@ function syncMenu(target: HTMLElement | null) {
 
 /** `**fett**` and `{brand}` in tour texts. */
 export function richText(text: string, brand: string): ReactNode[] {
-  return text
+  return tourPt(text) // Fork: antes de trocar {brand} e separar o negrito
     .replace(/\{brand\}/g, brand)
     .split(/(\*\*[^*]+\*\*)/g)
     .filter(Boolean)

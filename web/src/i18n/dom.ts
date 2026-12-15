@@ -3,12 +3,16 @@
  * O dicionário (ui-pt.ts) é carregado depois da primeira tela; textos exatamente iguais a uma chave são trocados no DOM
  * (nós de texto e os atributos placeholder, title, aria-label e alt). Nada de dados do usuário é enviado a lugar nenhum.
  */
+import { setTourPt } from './tour-pt';
+
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE']);
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 // Fork: o nome do produto original nunca aparece na tela (o \b preserva "GoHyperLevel", o link do código-fonte).
 const rename = (s: string) => {
   const own = document.documentElement.dataset.brand;
+  // Marca que já contém o nome (ex.: "HyperLevel Demo") não é trocada: a troca se repetiria sem fim.
+  if (own && own !== 'HyperLevel' && /\bHyperLevel\b/.test(own)) return s;
   return s.replace(/\bHyperLevel\b/g, own && own !== 'HyperLevel' ? own : 'Fôlego CRM');
 };
 // Fork: frases que o servidor grava com data no meio, por isso não cabem no dicionário.
@@ -16,6 +20,14 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^Wie die Agentur \((.+)\)$/, (m) => `Como a agência (${m[1]})`],
   [/^„Wie die Agentur“ folgt dem Standard der Agentur \(gerade: (.+?)\)\. Vorschläge/, (m) => `“Como a agência” segue o padrão da agência (hoje: ${m[1]}). Sugestões, chat-bot, automações, agente de voz, reaproveitamento de vídeo e ditado usam esse provedor.`],
   [/^Vorschläge, Zusammenfassungen und Chat-Bot mit (.+?) – mit deinem eigenen .+-Schlüssel\.$/, (m) => `Sugestões, resumos e chat-bot com ${m[1]} – com a sua própria chave.`],
+  [/^Kapitel (\d+) ·$/, (m) => `Capítulo ${m[1]} ·`],
+  [/^(\d+) Kanäle$/, (m) => `${m[1]} canais`],
+  [/^(\d+) offene Tickets ohne Zuständige$/, (m) => `${m[1]} chamados abertos sem responsável`],
+  [/^(\d+) überfällige Aufgaben? in allen Projekten$/, (m) => `${m[1]} tarefa(s) atrasada(s) em todos os projetos`],
+  [/^(\d+) von (\d+) nicht aktiv: (.+)$/, (m) => `${m[1]} de ${m[2]} inativos: ${m[3]}`],
+  [/^(\d+) Schlüssel \((.*)\)$/, (m) => `${m[1]} chaves (${m[2]})`],
+  [/^Website von „(.+)“ ist nicht erreichbar$/, (m) => `O site de “${m[1]}” está fora do ar`],
+  [/^Letztes Backup (.+)$/, (m) => `Último backup ${m[1]}`],
   [/^Vorgabe: (.+)$/, (m) => `Padrão: ${m[1] === 'maximal (xhigh)' ? 'máximo (xhigh)' : m[1]}`],
   [/^(maximal \(xhigh\)|niedrig|mittel|hoch) · Vorgabe$/, (m) => `${{ niedrig: 'baixo', mittel: 'médio', hoch: 'alto' }[m[1]] ?? 'máximo (xhigh)'} · padrão`],
   [/^(Erste|Weitere) Antwort überfällig \(fällig (.+)\)$/, (m) => `${m[1] === 'Erste' ? 'Primeira resposta' : 'Resposta'} atrasada (prazo ${m[2].replace(/(\d{2})\.(\d{2})\.(\d{4})/, '$1/$2/$3')})`],
@@ -166,6 +178,16 @@ export async function startDomTranslate(): Promise<void> {
     }
   };
   walk(document.body);
+  // Fork: tours guiados (arquivo grande, carregado à parte). Não sobrepõe os textos de tela já revisados.
+  const reviewed = new Set(Object.keys({ ...UI_PT_REST, ...UI_PT_FULL, ...UI_PT_SCREENS, ...UI_PT, ...UI_PT_EXTRA }).map(norm));
+  void import('./ui-pt-tour').then(({ UI_PT_TOUR }) => {
+    setTourPt(UI_PT_TOUR);
+    for (const [k, v] of Object.entries(UI_PT_TOUR)) {
+      outs.add(v);
+      if (!reviewed.has(norm(k))) dict.set(norm(k), v);
+    }
+    walk(document.body);
+  });
   new MutationObserver((list) => {
     for (const m of list) {
       if (m.type === 'childList') m.addedNodes.forEach(walk);

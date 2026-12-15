@@ -7,6 +7,7 @@ import { Badge, Empty, PageHead, Spinner, act, confirmAsk, navigate } from '../u
 import { GROUPS, JOURNEY, MODULE_TOURS, badges, journeyStatus, searchTours, visibleTours } from '../tour/catalog';
 import { DocViewer, Handbook } from '../tour/docs';
 import { tourText } from '../tour/handbook';
+import { tourPt } from '../i18n/tour-pt';
 import { accessOf, startTour } from '../tour/engine';
 import { Handover } from '../tour/handover';
 import { createSandbox, deleteSandbox, resetTour, useAcademy } from '../tour/progress';
@@ -33,7 +34,8 @@ function Progress({ value, label }: { value: number; label?: string }) {
 function useTourText() {
   const locale = useLocale();
   const brand = useSession().branding.name || 'HyperLevel';
-  return (s: string) => tourText(s, locale === 'de' ? 'de' : 'en').replace(/\{brand\}/g, brand);
+  // Fork: pt usa o texto alemão como chave, em vez de cair no inglês.
+  return (s: string) => (locale === 'pt' ? tourPt(s) : tourText(s, locale === 'de' ? 'de' : 'en')).replace(/\{brand\}/g, brand);
 }
 
 function TourCard({ tour, p }: { tour: Tour; p?: TourProgress }) {
