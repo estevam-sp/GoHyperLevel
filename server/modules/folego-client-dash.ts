@@ -278,21 +278,31 @@ export const folegoClientDashModule: Module = {
         // Duas tentativas: miniaturas grandes e, se a Meta recusar essa sintaxe, o pedido simples. O motivo vai para o log.
         const tries = ['creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url}', 'creative{thumbnail_url,image_url}'];
         let lastError = '';
+        // A Meta aposentou o pedido em lote (?ids=) na v26: um pedido por anúncio, poucos ao mesmo tempo.
+        const api = metaApi(fetcherOf(app), META_ADS_VERSION, token, 30_000);
         for (const fields of tries) {
-          try {
-            const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 30_000).call<any>('GET', `?${new URLSearchParams({ ids: ids.join(','), fields })}`);
-            for (const a of ads) {
-              const cr = r?.[a.id]?.creative;
-              a.image = String(cr?.thumbnail_url || cr?.image_url || '');
+          const found = new Map<string, string>();
+          let next = 0;
+          const worker = async () => {
+            while (next < ids.length) {
+              const adId = ids[next++];
+              try {
+                const r = await api.call<any>('GET', `${encodeURIComponent(adId)}?${new URLSearchParams({ fields })}`);
+                const cr = r?.creative;
+                const url = String(cr?.thumbnail_url || cr?.image_url || '');
+                if (url) found.set(adId, url);
+              } catch (e) {
+                lastError = (e as Error).message;
+              }
             }
-            if (ads.some((a) => a.image)) {
-              lastError = '';
-              break;
-            }
-            lastError = 'a Meta respondeu sem nenhuma imagem';
-          } catch (e) {
-            lastError = (e as Error).message;
+          };
+          await Promise.all(Array.from({ length: 8 }, worker));
+          for (const a of ads) a.image = found.get(a.id) ?? '';
+          if (found.size) {
+            lastError = '';
+            break;
           }
+          lastError ||= 'a Meta respondeu sem nenhuma imagem';
         }
         if (lastError) console.warn(`[painel] imagens dos criativos indisponíveis (conta ${account}): ${lastError}`);
       }
