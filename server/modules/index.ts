@@ -92,6 +92,7 @@ import { perfIndexesModule } from './perf-indexes.js';
 import { metaChannelsModule } from './meta-channels.js';
 import { evolutionWaModule } from './evolution-wa.js';
 import { waAiModule } from './wa-ai.js';
+import { folegoWaSdrModule } from './folego-wa-sdr.js';
 import { mailSyncModule } from './mail-sync.js';
 import { ghlImportModule } from './ghl-import.js';
 import { paymentsModule } from './payments.js';
@@ -423,6 +424,7 @@ export const MODULES: Module[] = [
   metaChannelsModule,
   evolutionWaModule,
   waAiModule,
+  folegoWaSdrModule,
   stripeModule,
   pushModule,
   telephonyModule,

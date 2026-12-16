@@ -38,4 +38,44 @@
   :root .inbox .wa-head > .grow * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :root .inbox .wa-head .btn.ci-ai, :root .inbox .wa-head .ci-ai { font-size: 0; gap: 4px; padding: 0 8px; min-width: 0; }
   :root .inbox .wa-head .conv-ficha { font-size: 0; gap: 0; width: 40px; min-width: 40px; padding: 0; justify-content: center; }
+
+  /* ---- lista de conversas com cara de app (WhatsApp): sem avisos, busca em pílula, filtros em uma linha, botão + flutuante ---- */
+  :root:root .main:has(.inbox:not(.has-sel)) .gs-banner { display: none; }
+  :root:root .main:has(.inbox) .content { padding-left: 0; padding-right: 0; }
+  :root:root .inbox:not(.has-sel) { border: 0; background: transparent; box-shadow: none; border-radius: 0; }
+  :root:root .inbox:not(.has-sel) .ci-head { padding: 4px 12px 8px; gap: 8px; position: sticky; top: 0; z-index: 3; background: var(--bg, var(--panel)); }
+  :root:root .inbox .ci-title { flex-wrap: nowrap; row-gap: 0; align-items: center; }
+  :root:root .inbox .ci-title h1 { font-size: 22px; font-weight: 700; margin: 0; }
+  :root:root .inbox .ci-head input[type='text'], :root:root .inbox .ci-head input:not([type]), :root:root .inbox .ci-head input[type='search'] { border-radius: 999px; background: color-mix(in srgb, var(--muted) 14%, transparent); border-color: transparent; height: 40px; padding: 0 16px; }
+  :root:root .inbox .ci-filters { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 -12px; padding: 0 12px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  :root:root .inbox .ci-filters::-webkit-scrollbar { display: none; }
+  :root:root .inbox .ci-filters > * { flex: none; width: auto; }
+  :root:root .inbox .ci-filters :is(select, .btn, button) { height: 34px; min-height: 34px; border-radius: 999px; padding: 0 14px; font-size: 13px; width: auto; }
+  :root:root .inbox:not(.has-sel) .item { padding: 12px 14px; border-radius: 0; }
+  :root:root .inbox:not(.has-sel) .item .wa-avatar { width: 50px; height: 50px; min-width: 50px; }
+  :root:root .inbox:not(.has-sel) .item :is(.ci-chip, .conv-via) { display: none; }
+  /* + flutuante no lugar do botão "Nova conversa" */
+  :root:root .inbox:not(.has-sel) .ci-title [data-tour='inbox-start'] { position: fixed; right: 16px; bottom: calc(var(--tabbar-h) + 16px); z-index: 20; width: 56px; height: 56px; min-width: 56px; padding: 0; border-radius: 50%; font-size: 0; gap: 0; justify-content: center; box-shadow: 0 8px 22px -6px rgba(0, 0, 0, .55); }
+  :root:root .inbox:not(.has-sel) .ci-title [data-tour='inbox-start'] > * { display: none; }
+  :root:root .inbox:not(.has-sel) .ci-title [data-tour='inbox-start']::before { content: '+'; font-size: 32px; line-height: 1; font-weight: 300; }
+
+  /* campo de resposta compacto (e-mail/SMS/chat): o histórico é o que ocupa a tela */
+  :root:root .inbox.has-sel .composer { padding: 8px 10px calc(8px + var(--sab, 0px)); gap: 6px; }
+  :root:root .inbox.has-sel .composer .row { flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  :root:root .inbox.has-sel .composer .row > div[style*='width'] { width: 150px !important; flex: none; }
+  :root:root .inbox.has-sel .composer textarea { min-height: 52px; height: 52px; max-height: 38vh; border-radius: 18px; padding: 10px 14px; resize: none; }
+  :root:root .inbox.has-sel .composer :is(input[type='text'], input:not([type])) { height: 40px; border-radius: 999px; }
+  :root:root .inbox.has-sel .composer > .row:last-child { flex-wrap: nowrap; }
+  :root:root .inbox.has-sel .composer > .row:last-child .btn { border-radius: 999px; padding: 0 22px; height: 40px; }
+  /* a última conversa da lista não fica atrás do botão + */
+  :root:root .inbox:not(.has-sel) .list { padding-bottom: 84px; }
+
+  /* ---- barra de baixo flutuante em pílula (vidro), some dentro da conversa como nos apps de mensagem ---- */
+  :root:root:not([data-shell='android']) { --tabbar-h: calc(84px + var(--sab)); }
+  :root:root:not([data-shell='android']) .tabbar { left: 14px; right: 14px; bottom: calc(10px + var(--sab)); height: 64px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 14px 34px -10px rgba(0, 0, 0, .55), inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); gap: 2px; }
+  :root:root .tabbar .tab { min-height: 0; height: 100%; border-radius: 999px; padding: 0; gap: 1px; transition: background .2s, color .2s; }
+  :root:root .tabbar .tab.on { background: color-mix(in srgb, var(--brand) 18%, transparent); }
+  :root:root .tabbar .tab .tab-ico { background: none; }
+  :root:root:has(.inbox.has-sel) { --tabbar-h: 0px; }
+  :root:root:has(.inbox.has-sel) .tabbar { display: none; }
 }
