@@ -98,4 +98,27 @@ describe('prospecção', () => {
     expect(after[0].fit).toBe(82);
     expect(JSON.parse(after[1].research).fonte).toBe('nome e cidade');
   });
+
+  it('agente: acha empresas, salva a lista, pesquisa e deixa nota no contato', async () => {
+    const t = await startTestApp();
+    apps.push(t);
+    await t.setup();
+    t.app.services.aiReady = () => null;
+    t.app.services.aiRun = async () => ({ text: '{"resumo":"Faz usinagem","sinais":["Sem Pixel"],"dor_provavel":"poucos orçamentos","gancho":"Vi a usinagem de vocês","fit":70,"motivo_fit":"tem site","melhor_canal":"whatsapp","confianca":"media","mensagem":"\\"Oi, pessoal da Metal A! Vocês anunciam hoje?\\""}' });
+    t.app.services.connectorFetch = async () => ({ status: 200, ok: true, headers: {}, text: async () => '<title>A</title><body>Usinagem</body>' });
+    await t.api.put('/api/folego/prospect/config', { google_key: 'chave-teste' });
+    t.app.services.adsFetch = (async () => new Response(JSON.stringify({ places: [
+      { displayName: { text: 'Metal A' }, nationalPhoneNumber: '(47) 99999-1111', websiteUri: 'https://metala.com.br' },
+      { displayName: { text: 'Metal B' }, nationalPhoneNumber: '(47) 3333-4444' },
+    ] }), { status: 200 })) as typeof fetch;
+    const r = (await t.api.post('/api/folego/prospect/agent', { source: 'google', term: 'metalúrgica', city: 'Joinville', limit: 5 })).data;
+    expect(r).toMatchObject({ saved: 2, created: 2 });
+    const lead = (await t.api.get(`/api/folego/prospect/lists/${r.list_id}/leads`)).data.find((l: any) => l.name === 'Metal A');
+    await t.api.post(`/api/folego/prospect/leads/${lead.id}/research`, {});
+    const note = t.app.db.get<any>('SELECT n.body FROM notes n JOIN prospect_leads l ON l.contact_id = n.contact_id WHERE l.id = ?', lead.id);
+    expect(note.body).toContain('fit 70/100');
+    expect(JSON.parse((await t.api.get(`/api/folego/prospect/lists/${r.list_id}/leads`)).data.find((l: any) => l.name === 'Metal A').research).mensagem).toBe('Oi, pessoal da Metal A! Vocês anunciam hoje?');
+    // rodar de novo não repete quem já é contato
+    expect((await t.api.post('/api/folego/prospect/agent', { source: 'google', term: 'metalúrgica', city: 'Joinville' })).data).toMatchObject({ saved: 0, list_id: '' });
+  });
 });

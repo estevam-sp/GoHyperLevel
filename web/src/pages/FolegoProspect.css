@@ -49,3 +49,13 @@
 .fp-research { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; }
 .fp-research p { margin: 2px 0; }
 .fp-research ul { margin: 2px 0 2px 18px; padding: 0; }
+
+.fp-agent h3 { margin: 0 0 4px; }
+.fp-agent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fp-agent .fp-go { width: 100%; margin-top: 6px; }
+@media (max-width: 599.98px) {
+  .fp-seg { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .fp-seg::-webkit-scrollbar { display: none; }
+  .fp-seg button { white-space: nowrap; flex: none; }
+  .fp-agent-grid { grid-template-columns: 1fr; }
+}

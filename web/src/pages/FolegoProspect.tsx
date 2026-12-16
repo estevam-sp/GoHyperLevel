@@ -21,21 +21,79 @@ const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => t
 
 export function FolegoProspect() {
   const sub = useRoute()[1];
-  const tab = sub === 'disparos' ? 'disparos' : sub === 'listas' ? 'listas' : 'buscar';
+  const tab = sub === 'disparos' ? 'disparos' : sub === 'listas' ? 'listas' : sub === 'buscar' ? 'buscar' : 'agente';
   const [open, setOpen] = useState('');
-  const go = (t: string) => (setOpen(''), navigate(t === 'buscar' ? 'prospecting' : `prospecting/${t}`));
+  const go = (t: string) => (setOpen(''), navigate(t === 'agente' ? 'prospecting' : `prospecting/${t}`));
   return (
     <div className="fp">
       <div className="fp-head">
         <h2>Prospecção</h2>
-        <p>Ache empresas, monte listas e acompanhe cada abordagem. Nada é enviado sozinho.</p>
+        <p>O agente acha empresas, pesquisa cada uma e deixa a mensagem pronta. Nada é enviado sozinho.</p>
       </div>
       <div className="fp-seg" role="tablist">
-        {([['buscar', '1 · Buscar empresas'], ['listas', '2 · Minhas listas'], ['disparos', 'Disparos no WhatsApp']] as const).map(([k, label]) => (
+        {([['agente', 'Agente'], ['listas', 'Listas'], ['buscar', 'Busca manual'], ['disparos', 'Disparos']] as const).map(([k, label]) => (
           <button key={k} role="tab" className={tab === k ? 'on' : ''} onClick={() => go(k)}>{label}</button>
         ))}
       </div>
-      {tab === 'disparos' ? <FolegoBlast /> : tab === 'listas' ? <Lists open={open} setOpen={setOpen} /> : <Search onSaved={(id) => (setOpen(id), navigate('prospecting/listas'))} />}
+      {tab === 'disparos' ? <FolegoBlast /> : tab === 'listas' ? <Lists open={open} setOpen={setOpen} /> : tab === 'agente' ? <Agent onDone={(id) => (setOpen(id), navigate('prospecting/listas'))} /> : <Search onSaved={(id) => (setOpen(id), navigate('prospecting/listas'))} />}
+    </div>
+  );
+}
+
+/** Um botão só: o agente busca, salva a lista, lê o site de cada empresa, anota no contato e escreve a mensagem. */
+function Agent({ onDone }: { onDone: (listId: string) => void }) {
+  const config = useLoad(() => api.get<any>('/api/folego/prospect/config'), []);
+  const [term, setTerm] = useState(() => localStorage.getItem('fp.term') ?? '');
+  const [city, setCity] = useState(() => localStorage.getItem('fp.city') ?? '');
+  const [pitch, setPitch] = useState(() => localStorage.getItem('fp.pitch') ?? '');
+  const [limit, setLimit] = useState('15');
+  const [step, setStep] = useState('');
+  const busy = !!step;
+  const source = config.data?.google ? 'google' : 'osm';
+  const run = async () => {
+    localStorage.setItem('fp.term', term);
+    localStorage.setItem('fp.city', city);
+    localStorage.setItem('fp.pitch', pitch);
+    setStep('Buscando empresas…');
+    try {
+      const r = await api.post<any>('/api/folego/prospect/agent', { source, term, city, limit: Number(limit) });
+      if (!r.saved) {
+        toast(r.found ? 'Todas as empresas achadas já estão no CRM. Tente outra cidade ou outro tipo de empresa.' : 'Não achei empresas. Tente outro termo ou cidade.');
+        return;
+      }
+      let left = r.saved;
+      let done = 0;
+      while (left > 0) {
+        setStep(`Pesquisando as empresas… ${done} de ${r.saved}`);
+        const b = await api.post<any>(`/api/folego/prospect/lists/${r.list_id}/research`, { pitch });
+        done += b.done + b.failed;
+        if (b.left === left || (!b.done && !b.failed)) break;
+        left = b.left;
+      }
+      toast(`Pronto: ${r.saved} empresa(s) pesquisadas, com nota no contato e mensagem escrita`);
+      onDone(r.list_id);
+    } catch (e) {
+      toast((e as Error).message || 'O agente parou. Veja a lista: o que já foi pesquisado ficou salvo.');
+    } finally {
+      setStep('');
+    }
+  };
+  return (
+    <div className="fp-card fp-agent">
+      <h3>Rodar o agente</h3>
+      <p className="muted small">Ele busca no {source === 'google' ? 'Google Maps' : 'OpenStreetMap'}, ignora quem já é contato, lê o site de cada empresa, grava uma nota na ficha e escreve a primeira mensagem. As melhores (maior fit) aparecem primeiro.</p>
+      <div className="fp-agent-grid">
+        <Field label="Tipo de empresa"><Input value={term} onChange={setTerm} placeholder="metalúrgica" /></Field>
+        <Field label="Cidade"><Input value={city} onChange={setCity} placeholder="Joinville, SC" /></Field>
+      </div>
+      <Field label="O que você oferece" hint="Uma frase. O agente usa isso para decidir o fit e escrever a mensagem.">
+        <Input value={pitch} onChange={setPitch} placeholder="Gerar pedidos de orçamento para a sua empresa com anúncios" />
+      </Field>
+      <Field label="Quantas empresas">
+        <Select value={limit} onChange={setLimit} options={[['10', '10 empresas'], ['15', '15 empresas'], ['20', '20 empresas'], ['30', '30 empresas (leva uns 3 min)']]} />
+      </Field>
+      <button className="btn fp-go" disabled={busy || !term.trim() || !city.trim()} onClick={() => void run()}>{busy ? step : 'Rodar agente'}</button>
+      {busy && <p className="muted small">Pode deixar a tela aberta. Se fechar, o que já foi pesquisado fica salvo na lista.</p>}
     </div>
   );
 }
@@ -230,7 +288,8 @@ function Lists({ open, setOpen }: { open: string; setOpen: (id: string) => void 
 function ListView({ id, name, used, back }: { id: string; name: string; used: number; back: () => void }) {
   const leads = useLoad(() => api.get<any[]>(`/api/folego/prospect/lists/${id}/leads`), [id]);
   const [filter, setFilter] = useState('todos');
-  const [pitch, setPitch] = useState('');
+  const [pitch, setPitchRaw] = useState(() => localStorage.getItem('fp.pitch') ?? '');
+  const setPitch = (v: string) => (localStorage.setItem('fp.pitch', v), setPitchRaw(v));
   const all: any[] = leads.data ?? [];
   const shown = all.filter((l) => filter === 'todos' || l.status === filter);
   const [researching, setResearching] = useState(false);
@@ -272,7 +331,7 @@ function ListView({ id, name, used, back }: { id: string; name: string; used: nu
 }
 
 function Lead({ lead, pitch, onChange }: { lead: any; pitch: string; onChange: () => void }) {
-  const [text, setText] = useState('');
+  const [typed, setText] = useState<string | null>(null);
   const [channel, setChannel] = useState(lead.instagram ? 'instagram' : lead.phone ? 'whatsapp' : 'instagram');
   const [busy, setBusy] = useState(false);
   const [ig, setIg] = useState('');
@@ -294,6 +353,8 @@ function Lead({ lead, pitch, onChange }: { lead: any; pitch: string; onChange: (
   } catch {
     r = null;
   }
+  // A mensagem que o agente já escreveu aparece pronta; se você editar ou pedir outra, vale a sua.
+  const text = typed ?? r?.mensagem ?? '';
   const research = async () => {
     setBusy(true);
     const out = await act(() => api.post<any>(`/api/folego/prospect/leads/${lead.id}/research`, { pitch }));
