@@ -69,7 +69,7 @@ export function AiSettings() {
       providerDraft.current = null;
       setProviderVersion((v) => v + 1);
     }
-    const r = await act(() => api.put('/api/ai/settings', { ...s, ...(key.trim() ? { api_key: key.trim() } : {}), ...extra }), 'Gespeichert');
+    const r = await act(() => api.put('/api/ai/settings', { ...s, ...(key.trim() && !openai ? { api_key: key.trim() } : {}), /* Fork: campo escondido pode ter sido preenchido pelo navegador */ ...extra }), 'Gespeichert');
     if (r) {
       info.setData(r);
       setKey('');
@@ -140,7 +140,7 @@ export function AiSettings() {
                 </button>
               </div>
             ) : (
-              <Input type="password" autoComplete="off" value={key} onChange={setKey} placeholder={d.key_source === 'server' ? 'leer = Schlüssel des Servers nutzen' : 'sk-ant-…'} />
+              <Input type="password" autoComplete="new-password" value={key} onChange={setKey} placeholder={d.key_source === 'server' ? 'leer = Schlüssel des Servers nutzen' : 'sk-ant-…'} />
             )}
           </Field>
           {d.key_source === 'server' && !d.key_set && <p className="muted small">Es wird der Schlüssel aus der Server-Umgebung genutzt (PGHL_ANTHROPIC_API_KEY).</p>}
