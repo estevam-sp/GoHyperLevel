@@ -14,6 +14,7 @@ const fake = async (url: string, init: RequestInit = {}) => {
   if (path === '/instance/create') return ((webhook = JSON.parse(String(init.body)).webhook.url), json({ instance: { status: 'created' } }, 201));
   if (path.startsWith('/instance/connectionState/')) return json({ instance: { state } });
   if (path.startsWith('/message/sendText/')) return (sent.push(JSON.parse(String(init.body)).text), json({ key: { id: `OUT${++n}` } }));
+  if (path.startsWith('/chat/getBase64FromMediaMessage/')) return json({ base64: Buffer.from('OggS-falso').toString('base64'), mimetype: 'audio/ogg' });
   return json({});
 };
 
@@ -79,5 +80,28 @@ describe('IA no WhatsApp', () => {
     await inbound('quero falar com um atendente');
     expect(sent).toHaveLength(before);
     expect((await t.api.get(`/api/wa-ai/${conv}`)).data.active).toBe(false);
+  });
+
+  it('ouve o áudio e, se não conseguir, passa para o time', async () => {
+    const audio = async () => {
+      const body = { event: 'messages.upsert', data: { key: { remoteJid: '5511999990000@s.whatsapp.net', fromMe: false, id: `IN${++n}` }, pushName: 'Carlos', message: { audioMessage: { mimetype: 'audio/ogg' } }, messageTimestamp: Math.floor(Date.now() / 1000) } };
+      await t.api.raw(hookUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      await wait();
+    };
+    t.app.services.waTranscribe = async () => 'tenho uma serralheria em Campinas';
+    await t.api.put(`/api/wa-ai/${conv}`, { active: true });
+    await wait();
+    const before = sent.length;
+    await audio();
+    expect(sent.length).toBe(before + 1);
+    expect(prompts.at(-1)).toContain('tenho uma serralheria em Campinas');
+    t.app.services.waTranscribe = async () => {
+      throw new Error('sem conexão de transcrição');
+    };
+    await audio();
+    expect(sent.length).toBe(before + 1);
+    const state = (await t.api.get(`/api/wa-ai/${conv}`)).data;
+    expect(state.active).toBe(false);
+    expect(state.reason).toContain('áudio');
   });
 });

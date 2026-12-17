@@ -1,9 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import type { Module } from '../core/app.js';
 import { denyUnless, permits, resolve } from '../services/record-access.js';
 import { bad, notFound } from '../core/http.js';
 import { now } from '../core/util.js';
 import { BOT_SCHEMA, contactBlock, handoffAfter, handoffBefore, parseBotOutput, transcript } from '../services/ai-context.js';
-import { getContact, logActivity } from '../services/contacts.js';
+import { addTags, getContact, logActivity } from '../services/contacts.js';
+import { transcribe } from '../services/voice-engine.js';
 
 /**
  * Fork Fôlego: a IA responde o WhatsApp (Evolution) numa conversa, só quando alguém liga o botão "IA" nela.
@@ -12,12 +15,20 @@ import { getContact, logActivity } from '../services/contacts.js';
  */
 
 const SOURCE = 'IA';
+export const HOT_TAG = 'sdr-quente';
 const MAX_REPLIES = 15;
 const HUMAN = /\b(atendente|humano|pessoa de verdade|falar com (algu[eé]m|uma pessoa|um consultor)|me liga|me ligue)\b/i;
 const OFF_BY = { team: 'Alguém do time respondeu', limit: `Limite de ${MAX_REPLIES} respostas`, send: 'O WhatsApp não aceitou o envio' };
 
-const TASK = (company: string) => `Tarefa: você responde agora pelo WhatsApp em nome da empresa ${company}. Escreva em português do Brasil, natural e curto (1 a 3 frases, uma pergunta por vez), sem markdown.
-Use só o que está no conhecimento da empresa; nunca invente preço, prazo ou promessa. Se perguntarem se é um robô, diga a verdade: é um assistente de IA.
+const TASK = (company: string) => `Tarefa: você é o SDR (pré-vendas) da empresa ${company} e responde agora pelo WhatsApp. O objetivo é entender o lead e, só quando fizer sentido, chamar para uma conversa com um especialista.
+Como conversar:
+- Português do Brasil, jeito de gente no WhatsApp: 1 a 2 frases curtas, sem markdown, sem "prezado", no máximo um emoji de vez em quando.
+- Primeiro responda ou reaja ao que a pessoa acabou de dizer. Depois faça UMA pergunta, fácil de responder, que puxe a conversa.
+- Vá descobrindo aos poucos, nesta ordem e sem repetir o que já foi respondido: que empresa é e de onde; como os clientes chegam hoje; o que mais incomoda nisso; se já tentou anúncio ou agência; momento e tamanho do negócio.
+- NÃO convide para reunião na primeira resposta. Só convide depois de saber a empresa e a dor, ligando o convite ao que a pessoa contou. Se ela recusar, não insista: continue ajudando e só volte ao convite bem mais adiante.
+- Não interrogue: de vez em quando mostre que entendeu ou traga uma observação útil.
+- Se ela aceitar conversar, pergunte dia e horário; depois que responder, diga que o time vai confirmar.
+- Use só o que está no conhecimento da empresa; nunca invente preço, prazo, promessa, oferta gratuita, case ou número. Se perguntarem se é um robô, diga a verdade: é um assistente de IA.
 Responda em JSON:
 - "reply": a mensagem (vazia só se for passar para um humano)
 - "confidence": 0 a 1
@@ -76,6 +87,27 @@ export const waAiModule: Module = {
       return out(loc, ctx.params.id);
     });
 
+    /** Transcreve os áudios do cliente e grava o texto na mensagem (o time também lê). false = não deu para ouvir. */
+    const hear = async (loc: string, pending: any[]) => {
+      for (const m of pending) {
+        if (m.body !== '🎤 Áudio') continue;
+        try {
+          const media = db.get('SELECT file FROM evo_media WHERE location_id = ? AND message_id = ?', loc, m.id);
+          if (!media) return false;
+          const audio = await readFile(join(app.config.dataDir, 'evo-media', basename(String(media.file))));
+          const stt = app.services.waTranscribe ?? (async (l: string, a: Buffer) => (await transcribe(app, { locationId: l, audio: a, language: 'pt' })).text);
+          const text = String(await stt(loc, audio)).trim();
+          if (!text) return false;
+          m.body = `🎤 Áudio: ${text.slice(0, 2000)}`;
+          db.run('UPDATE messages SET body = ? WHERE id = ?', m.body, m.id);
+        } catch (e) {
+          console.error('[wa-ai] áudio', (e as Error).message);
+          return false;
+        }
+      }
+      return true;
+    };
+
     /** Uma resposta (ou a passagem para o time) para o que o cliente escreveu desde a última. */
     const turn = async (loc: string, convId: string) => {
       const st = row(convId);
@@ -89,13 +121,14 @@ export const waAiModule: Module = {
       const conv = conversation(loc, convId);
       const contact = getContact(app, loc, conv.contact_id);
       if (!contact || contact.dnd) return;
-      const text = pending.map((m) => m.body).join('\n');
       const handoff = (reason: string) => {
         stop(convId, reason);
         logActivity(app, loc, contact.id, 'ai.handoff', `IA passou a conversa para o time: ${reason}`);
         app.events.emit(loc, 'ai.handoff', { contactId: contact.id, conversationId: convId, reason });
       };
       if (st.replies >= MAX_REPLIES) return handoff(OFF_BY.limit);
+      if (!(await hear(loc, pending))) return handoff('O cliente mandou um áudio e a IA não conseguiu ouvir: escute e responda');
+      const text = pending.map((m) => m.body).join('\n');
       if (HUMAN.test(text) || handoffBefore(text, { keywords: [], botReplies: 0, maxReplies: MAX_REPLIES })) return handoff('A pessoa pediu para falar com alguém');
       db.run('UPDATE wa_ai SET answered_until = ? WHERE conversation_id = ?', pending[pending.length - 1].created_at, convId);
 
@@ -117,6 +150,10 @@ export const waAiModule: Module = {
       const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: parsed.value.reply, source: SOURCE });
       if (!sent || sent.status === 'failed') return handoff(sent?.error || OFF_BY.send);
       db.run('UPDATE wa_ai SET replies = replies + 1 WHERE conversation_id = ?', convId);
+      if (parsed.value.buying_intent && !(contact.tags ?? []).includes(HOT_TAG)) {
+        addTags(app, loc, contact.id, [HOT_TAG]);
+        logActivity(app, loc, contact.id, 'ai.hot', `Lead quente: ${parsed.value.intent_summary || 'quer conversar'}`);
+      }
     };
 
     // Espera a pessoa terminar de digitar (várias mensagens viram uma resposta) e roda uma vez por conversa de cada vez.

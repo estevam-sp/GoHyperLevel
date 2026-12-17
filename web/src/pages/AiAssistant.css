@@ -1,0 +1,22 @@
+/* Fork: tela do Assistente de IA em blocos, com o essencial primeiro e o botão de salvar sempre à mão. */
+.ai-sec h2 { margin: 0 0 4px; }
+.ai-sec > p { margin: 0 0 14px; }
+.ai-switch { padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--line, rgba(128, 128, 128, .22)); border-radius: 12px; background: var(--brand-soft); }
+.ai-switch label { margin: 0; font-weight: 600; }
+.ai-sec textarea { resize: vertical; line-height: 1.5; }
+.ai-persona { display: grid; grid-template-columns: minmax(160px, 1fr) 2.2fr; gap: 0 16px; align-items: start; }
+.ai-engine { margin-top: 14px; }
+.ai-engine > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; }
+.ai-engine > summary::-webkit-details-marker { display: none; }
+.ai-engine > summary::after { content: '▾'; margin-left: auto; transition: transform .15s; }
+.ai-engine[open] > summary::after { transform: rotate(180deg); }
+.ai-engine[open] > summary { margin-bottom: 14px; }
+.ai-save { position: sticky; bottom: calc(var(--tabbar-h, 0px) + 8px); z-index: 5; display: flex; justify-content: flex-end; }
+.ai-save p { margin: 10px 0 0; }
+.ai-save .btn { min-width: 160px; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+@media (max-width: 720px) {
+  .ai-persona { grid-template-columns: 1fr; }
+  .ai-save { position: static; }
+  .ai-save .btn { width: 100%; }
+  .ai-save p { width: 100%; }
+}

@@ -7,6 +7,7 @@ import { SignupLink } from '../referrals';
 import { MoreFields } from '../areas/fields';
 import { lazyPages } from '../lazy';
 import { SortableGrid } from '../sortable/Sortable';
+import './AiAssistant.css';
 // "Termin buchen" of the chat bot – a part of the calendar view's chunk (docs/booking.md#ai-books-appointments).
 const { AiBookingSettings } = lazyPages(() => import('./AiBookingSettings'), 'AiBookingSettings');
 
@@ -45,6 +46,8 @@ function useAiStatus() {
 
 // --- settings ------------------------------------------------------------------------------
 
+const PERSONA_PT = 'Cordial, direto e natural, tratando por “você”. Mensagens curtas, uma pergunta por vez, sem “prezado” e sem tom de robô.'; /* i18n-ignore */
+
 export function AiSettings() {
   const info = useLoad(() => api.get<any>('/api/ai/settings'), []);
   const [s, setS] = useState<any>();
@@ -54,7 +57,17 @@ export function AiSettings() {
   const [picked, setPicked] = useState<string | null>(null);
   const providerDraft = useRef<Record<string, string> | null>(null);
   const [providerVersion, setProviderVersion] = useState(0);
-  useEffect(() => setS(info.data?.settings), [info.data]);
+  // Fork: o tom padrão vem em alemão do servidor; aqui ele já aparece em português.
+  useEffect(() => {
+    const v = info.data?.settings;
+    setS(
+      v && {
+        ...v,
+        persona: /^Freundlich, kompetent/.test(v.persona ?? '') ? PERSONA_PT : v.persona,
+        assistant_name: v.assistant_name === 'KI-Assistent' ? 'Assistente' : v.assistant_name, /* i18n-ignore */
+      },
+    );
+  }, [info.data]);
   if (!s || !info.data) return info.error ? <Empty>{info.error}</Empty> : <Spinner />;
   const d = info.data;
   // OpenAI chosen (modules/ai-providers.ts): the Anthropic key and model fields step aside.
@@ -116,7 +129,33 @@ export function AiSettings() {
         onChange={setTab}
       />
       {tab === 'setup' && (
-        <div className="card">
+        <>
+          <div className="card ai-sec">
+            {/* i18n-ignore */}
+            <h2>Sua empresa</h2>
+            {/* i18n-ignore */}
+            <p className="muted small">É daqui que a IA tira o que falar. O que não estiver escrito ela não inventa: passa para o time.</p>
+            <div className="ai-switch">
+              <Check checked={s.enabled} onChange={(v) => set({ enabled: v })} label="KI-Assistent einschalten" />
+            </div>
+            <Field tour="ai-facts" label="Fakten zum Unternehmen" hint="Leistungen, Preise, Region, Öffnungszeiten, Ansprechpartner, Links (Termin buchen, Preisliste) …">
+              <Textarea value={s.facts} onChange={(v) => set({ facts: v })} rows={8} placeholder={'O que vocês fazem, para quem, onde atendem, horário, próximo passo com o lead…' /* i18n-ignore */} />
+            </Field>
+            <div className="ai-persona">
+              <Field label="Name im Chat">
+                <Input value={s.assistant_name} onChange={(v) => set({ assistant_name: v })} placeholder="z. B. Paula" />
+              </Field>
+              <Field tour="ai-persona" label="Tonfall & Persona" hint="Wie soll der Assistent klingen? Du oder Sie, locker oder förmlich, was ist tabu?">
+                <Textarea value={s.persona} onChange={(v) => set({ persona: v })} rows={3} />
+              </Field>
+            </div>
+          </div>
+          <details className="card ai-engine" open={!(d.key_set || savedOpenai || d.key_source === 'server') || undefined}>
+            <summary>
+              {/* i18n-ignore */}
+              <strong>Motor de IA</strong>
+              <span className="muted small">{savedOpenai ? `${d.provider.label} · ${d.provider.model}` : (d.models.find((m: any) => m.id === d.settings.model)?.label ?? d.settings.model)}</span>
+            </summary>
           <AiProviderCard onChange={() => info.reload()} onPick={setPicked} onDraft={(b) => (providerDraft.current = b)} version={providerVersion} />
           {!openai && (
           <>
@@ -158,7 +197,6 @@ export function AiSettings() {
           </p>
           </>
           )}
-          <Check checked={s.enabled} onChange={(v) => set({ enabled: v })} label="KI-Assistent einschalten" />
           <div className="grid2">
             {!openai && (
               <Field tour="ai-model" label="Modell" hint="Sonnet reicht für fast alles; Opus für knifflige Fälle, Haiku für viel Chat zu kleinem Preis.">
@@ -166,20 +204,9 @@ export function AiSettings() {
               </Field>
             )}
           </div>
-          <Field tour="ai-facts" label="Fakten zum Unternehmen" hint="Leistungen, Preise, Region, Öffnungszeiten, Ansprechpartner, Links (Termin buchen, Preisliste) …">
-            <Textarea value={s.facts} onChange={(v) => set({ facts: v })} rows={6} />
-          </Field>
-          <MoreFields id="ai-persona" values={[s.assistant_name, s.persona]}>
-            <Field label="Name im Chat">
-              <Input value={s.assistant_name} onChange={(v) => set({ assistant_name: v })} placeholder="z. B. Paula" />
-            </Field>
-            <Field tour="ai-persona" label="Tonfall & Persona" hint="Wie soll der Assistent klingen? Du oder Sie, locker oder förmlich, was ist tabu?">
-              <Textarea value={s.persona} onChange={(v) => set({ persona: v })} rows={3} />
-            </Field>
-          </MoreFields>
-          {key.trim() && !s.enabled && <p className="muted small">Tipp: Haken bei „einschalten“ setzen, damit der Assistent nach dem Speichern loslegt.</p>}
-          {saveBtn}
-        </div>
+          </details>
+          <div className="ai-save">{saveBtn}</div>
+        </>
       )}
       {tab === 'knowledge' && (
         <div className="card" data-tour="ai-knowledge">
@@ -204,7 +231,12 @@ export function AiSettings() {
           </Field>
           <Check checked={s.use_project_profile} onChange={(v) => set({ use_project_profile: v })} label={<>Projekt-Steckbrief mitschicken {d.sources.profile ? <Badge tone="green">vorhanden</Badge> : <Badge>leer</Badge>}</>} />
           <Check checked={s.use_faq_blocks} onChange={(v) => set({ use_faq_blocks: v })} label={<>FAQ-Blöcke aus Funnels & Websites mitschicken <Badge tone={d.sources.faq_count ? 'green' : 'gray'}>{d.sources.faq_count} Fragen</Badge></>} />
-          <p className="muted small">Kontaktdaten, die letzten 20 Nachrichten und dieses Wissen gehen bei jeder Anfrage an Claude; Schlüssel, Passwörter, Kartennummern und IBANs werden vorher entfernt. Das Wissen wird zwischengespeichert (Prompt-Caching), wiederholte Anfragen kosten dafür nur einen Bruchteil.</p>
+          {savedOpenai ? (
+            /* i18n-ignore */
+            <p className="muted small">Os dados do contato, as últimas 20 mensagens e este conhecimento vão para {d.provider.label} a cada pedido. Senhas, chaves e números de cartão são removidos antes.</p>
+          ) : (
+            <p className="muted small">Kontaktdaten, die letzten 20 Nachrichten und dieses Wissen gehen bei jeder Anfrage an Claude; Schlüssel, Passwörter, Kartennummern und IBANs werden vorher entfernt. Das Wissen wird zwischengespeichert (Prompt-Caching), wiederholte Anfragen kosten dafür nur einen Bruchteil.</p>
+          )}
           {saveBtn}
         </div>
       )}
