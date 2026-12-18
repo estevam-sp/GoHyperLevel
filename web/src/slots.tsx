@@ -54,7 +54,7 @@ const FILLS: { [K in keyof SlotProps]: ComponentType<SlotProps[K]>[] } = {
   'call.panel': [lazy(() => import('./pages/CallScripts').then((m) => ({ default: m.CallScriptPanel })))],
   'inbox.message': [lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.CommentActions })))],
   'composer.extra': [lazy(() => import('./pages/EvolutionComposer').then((m) => ({ default: m.EvolutionComposerExtra })))],
-  'channels.meta': [lazy(() => import('./pages/EvolutionNumbers').then((m) => ({ default: m.EvolutionNumbersCard }))), lazy(() => import('./pages/MetaPages').then((m) => ({ default: m.MetaPagesCard }))), lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.SocialCommentsSettings })))],
+  'channels.meta': [lazy(() => import('./pages/EvolutionNumbers').then((m) => ({ default: m.EvolutionNumbersCard }))), lazy(() => import('./pages/FolegoFunil').then((m) => ({ default: m.FolegoFunilCard }))), lazy(() => import('./pages/MetaPages').then((m) => ({ default: m.MetaPagesCard }))), lazy(() => import('./pages/SocialComments').then((m) => ({ default: m.SocialCommentsSettings })))],
   'reviews.panel': [lazy(() => import('./pages/ReviewSources').then((m) => ({ default: m.ReviewSourcesPanel }))), lazy(() => import('./pages/VideoTestimonials').then((m) => ({ default: m.VideoTestimonialsPanel }))), lazy(() => import('./pages/ReviewBulk').then((m) => ({ default: m.ReviewBulkCard })))],
   'voiceai.panel': [lazy(() => import('./pages/VoiceOutbound').then((m) => ({ default: m.VoiceOutboundPanel })))],
   'telephony.settings': [lazy(() => import('./pages/CallerIds').then((m) => ({ default: m.CallerIdsCard })))],

@@ -1,0 +1,403 @@
+// Fork Fôlego: configuração do funil comercial por subconta. Tudo vem DESLIGADO: só quem tem a flag "folego_funil"
+// (Werkstatt → Funções, etapa "Sub-Account") e liga o interruptor aqui é afetado. Subcontas de clientes não mudam.
+// Fase 1: limite diário e janela de horário das mensagens automáticas (workflows/SDR), por número, + número das automações.
+import { readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import type { App, Module } from '../core/app.js';
+import { HttpError, bad, html, str } from '../core/http.js';
+import { hmInTz, localDayStart, weekdayKey, ymdInTz } from '../core/time.js';
+import { id, now } from '../core/util.js';
+import { getContact, logActivity, upsertContact } from '../services/contacts.js';
+import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
+import { CONFIRMATION, CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, classify, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { quizPage } from '../services/folego-quiz.js';
+
+export const FLAG = 'folego_funil';
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export interface FunilSettings {
+  /** Interruptor do limite/janela das mensagens automáticas. */
+  limit_on: boolean;
+  /** Máximo de mensagens automáticas por número e por dia. */
+  daily_limit: number;
+  start_hour: number;
+  end_hour: number;
+  weekdays: string[];
+  /** Número (Evolution) usado nas mensagens automáticas; vazio = o padrão do contato. */
+  auto_number_id: string;
+  /** Interruptor da cadência (criar funil, mensagens e avisos). Separado do limite. */
+  cadence_on: boolean;
+  /** Seu WhatsApp pessoal para os avisos (ligar, respondeu). */
+  notify_phone: string;
+  pixel_id: string;
+  /** Há e-mail saindo de verdade? Sem isso a mensagem "mandei no seu e-mail" não sai. */
+  email_on: boolean;
+  /** Ids da biblioteca de mídia (vídeos, print e áudios). */
+  media: Partial<Record<MediaKey, string>>;
+}
+
+export const DEFAULTS: FunilSettings = { limit_on: false, daily_limit: 40, start_hour: 8, end_hour: 20, weekdays: [...DAYS], auto_number_id: '', cadence_on: false, notify_phone: '', pixel_id: '', email_on: false, media: {} };
+
+const MEDIA_KEYS: MediaKey[] = ['mariana', 'print', 'suprindo', 'audio1', 'audio2'];
+
+/** Só dígitos, com 55 na frente quando vier só DDD + número. */
+export const phoneBr = (v: string) => {
+  const d = v.replace(/\D/g, '').slice(0, 15);
+  return d.length === 10 || d.length === 11 ? `55${d}` : d;
+};
+
+export const clampSettings = (b: Record<string, any>, cur: FunilSettings): FunilSettings => {
+  const int = (v: unknown, min: number, max: number, what: string, d: number) => {
+    if (v === undefined) return d;
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n) || n < min || n > max) throw bad(`${what}: de ${min} a ${max}.`);
+    return n;
+  };
+  const next: FunilSettings = {
+    limit_on: b.limit_on === undefined ? cur.limit_on : !!b.limit_on,
+    daily_limit: int(b.daily_limit, 1, 500, 'Limite diário', cur.daily_limit),
+    start_hour: int(b.start_hour, 0, 23, 'Hora inicial', cur.start_hour),
+    end_hour: int(b.end_hour, 1, 24, 'Hora final', cur.end_hour),
+    weekdays: Array.isArray(b.weekdays) ? DAYS.filter((d) => b.weekdays.includes(d)) : cur.weekdays,
+    auto_number_id: b.auto_number_id === undefined ? cur.auto_number_id : String(b.auto_number_id).slice(0, 64),
+    cadence_on: b.cadence_on === undefined ? cur.cadence_on : !!b.cadence_on,
+    notify_phone: b.notify_phone === undefined ? cur.notify_phone : phoneBr(String(b.notify_phone)),
+    pixel_id: b.pixel_id === undefined ? cur.pixel_id : String(b.pixel_id).replace(/\D/g, '').slice(0, 30),
+    email_on: b.email_on === undefined ? cur.email_on : !!b.email_on,
+    media: b.media && typeof b.media === 'object' ? Object.fromEntries(MEDIA_KEYS.map((k) => [k, String(b.media[k] ?? '').slice(0, 64)])) : cur.media,
+  };
+  if (next.end_hour <= next.start_hour) throw bad('A hora final precisa ser depois da inicial.');
+  if (!next.weekdays.length) throw bad('Escolha pelo menos um dia da semana.');
+  return next;
+};
+
+/** Próximo instante (ISO) dentro da janela, a partir de `at`. */
+export function nextOpen(s: Pick<FunilSettings, 'start_hour' | 'end_hour' | 'weekdays'>, at: Date, tz: string): Date {
+  for (let step = 0; step < 24 * 8; step++) {
+    const t = new Date(at.getTime() + step * 3_600_000);
+    const hour = Number(hmInTz(t, tz).slice(0, 2));
+    if (s.weekdays.includes(weekdayKey(ymdInTz(t, tz))) && hour >= s.start_hour && hour < s.end_hour) return step === 0 ? t : new Date(t.getTime() - (t.getTime() % 3_600_000));
+  }
+  return at;
+}
+
+export const folegoFunilModule: Module = {
+  name: 'folego-funil',
+  migrations: [
+    ['001-init', `CREATE TABLE funil_settings (location_id TEXT PRIMARY KEY REFERENCES locations(id) ON DELETE CASCADE, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL);`],
+    [
+      '002-cadencia',
+      `CREATE TABLE funil_leads (
+        location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+        opportunity_id TEXT, kind TEXT NOT NULL DEFAULT 'cadencia', started_at TEXT NOT NULL, step INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT, status TEXT NOT NULL DEFAULT 'active', reason TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (location_id, contact_id));
+      CREATE INDEX funil_leads_due ON funil_leads(status, next_at);`,
+    ],
+  ],
+  register(app: App) {
+    const { db, router } = app;
+    // O módulo "flags" registra depois deste: a flag é criada (desligada) no primeiro uso.
+    let defined = false;
+    const flagOn = (loc: string) => {
+      if (!defined && app.services.flags?.define) {
+        app.services.flags.define(FLAG, { description: 'Fôlego: funil comercial (limite e janela de envio, SDR que agenda, pós-agendamento). Ligar só na subconta da Fôlego.' });
+        defined = true;
+      }
+      return app.services.flags?.enabled?.(FLAG, { locationId: loc }) === true;
+    };
+    const read = (loc: string): FunilSettings => {
+      const r = db.get('SELECT data FROM funil_settings WHERE location_id = ?', loc);
+      return { ...DEFAULTS, ...(r ? JSON.parse(r.data || '{}') : {}) };
+    };
+    const tzOf = (loc: string) => app.location(loc)?.timezone || 'America/Sao_Paulo';
+    /** Mensagens automáticas (IA/workflow) de hoje, por número (a origem termina com "· <nome do número>"). */
+    const sentToday = (loc: string, label: string): number => {
+      const since = localDayStart(tzOf(loc));
+      return db.get(`SELECT COUNT(*) AS n FROM messages WHERE location_id = ? AND direction = 'out' AND channel = 'whatsapp' AND created_at >= ? AND status != 'failed' AND (source LIKE 'IA · %' OR source LIKE 'Workflow%') AND source LIKE ?`, loc, since, `%· ${label}`)?.n ?? 0;
+    };
+
+    /**
+     * Pode enviar uma mensagem automática agora? Sem a flag ou com o interruptor desligado: sempre sim (nada muda).
+     * Quando não pode, devolve até quando esperar (a mensagem NÃO se perde: o workflow tenta de novo).
+     */
+    app.services.funilGate = (loc: string): { ok: true; numberId?: string } | { ok: false; reason: string; until: string } => {
+      if (!flagOn(loc)) return { ok: true };
+      const s = read(loc);
+      const numberId = s.auto_number_id || undefined;
+      if (!s.limit_on) return { ok: true, numberId };
+      const tz = tzOf(loc);
+      const at = new Date();
+      const hour = Number(hmInTz(at, tz).slice(0, 2));
+      if (!s.weekdays.includes(weekdayKey(ymdInTz(at, tz))) || hour < s.start_hour || hour >= s.end_hour) {
+        return { ok: false, reason: `Fora do horário de envio (${s.start_hour}h–${s.end_hour}h)`, until: nextOpen(s, new Date(at.getTime() + 60_000), tz).toISOString() };
+      }
+      const num = numberId ? db.get('SELECT label FROM evo_numbers WHERE id = ?', numberId) : undefined;
+      const label = num?.label;
+      if (label && sentToday(loc, label) >= s.daily_limit) {
+        return { ok: false, reason: `Limite diário (${s.daily_limit}) do número “${label}” atingido`, until: new Date(new Date(localDayStart(tz, at, 1)).getTime() + s.start_hour * 3_600_000).toISOString() };
+      }
+      return { ok: true, numberId };
+    };
+
+    // --- cadência ---------------------------------------------------------------------------
+    const cadenceOn = (loc: string) => flagOn(loc) && read(loc).cadence_on;
+
+    const pipeline = (loc: string) => {
+      const found = db.get('SELECT id FROM pipelines WHERE location_id = ? AND name = ?', loc, PIPELINE_NAME);
+      if (found) return getPipeline(app, loc, found.id)!;
+      const row = { id: id(), location_id: loc, name: PIPELINE_NAME, stages: JSON.stringify(STAGES.map((name) => ({ id: id(8), name }))), created_at: now() };
+      db.insert('pipelines', row);
+      return getPipeline(app, loc, row.id)!;
+    };
+    const stageId = (p: any, name: string): string | undefined => p.stages.find((x: any) => x.name === name)?.id;
+    const stageName = (loc: string, opp: any): string => getPipeline(app, loc, opp.pipeline_id)?.stages.find((x: any) => x.id === opp.stage_id)?.name ?? '';
+    const move = (loc: string, oppId: string | null, name: string) => {
+      const opp = oppId ? db.get('SELECT * FROM opportunities WHERE id = ? AND location_id = ?', oppId, loc) : undefined;
+      if (!opp) return;
+      const p = getPipeline(app, loc, opp.pipeline_id);
+      const sid = p && stageId(p, name);
+      if (sid && sid !== opp.stage_id) updateOpportunity(app, loc, opp.id, { stage_id: sid });
+    };
+
+    const numberFor = (loc: string): string | undefined => {
+      const s = read(loc);
+      return s.auto_number_id || db.get(`SELECT id FROM evo_numbers WHERE location_id = ? AND status = 'open' ORDER BY created_at`, loc)?.id;
+    };
+    /** Aviso no WhatsApp do usuário. Falha de envio nunca derruba a cadência. */
+    const notify = async (loc: string, text: string) => {
+      const s = read(loc);
+      const num = numberFor(loc);
+      if (!s.notify_phone || !num) return;
+      try {
+        await app.services.evoSend?.(num, s.notify_phone, text);
+      } catch (e) {
+        console.error('[funil] aviso', (e as Error).message);
+      }
+    };
+    const who = (c: any) => `${[c.first_name, c.last_name].filter(Boolean).join(' ')}${c.company ? ` (${c.company})` : ''} – +${String(c.phone).replace(/\D/g, '')}`;
+
+    const sendText = async (loc: string, contact: any, text: string) => {
+      const num = read(loc).auto_number_id;
+      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: text, source: 'Workflow', ...(num ? { numberId: num } : {}) });
+      if (!sent || sent.status === 'failed') await notify(loc, `⚠️ Não consegui enviar para ${who(contact)}: ${sent?.error || 'WhatsApp desconectado'}`);
+    };
+    /** Envia o item da biblioteca de mídia; sem arquivo escolhido, avisa o usuário para mandar na mão. */
+    const sendMedia = async (loc: string, contact: any, key: MediaKey, caption: string) => {
+      const item = db.get('SELECT * FROM evo_library WHERE location_id = ? AND id = ?', loc, read(loc).media[key] ?? '');
+      const buf = item && (await readFile(join(app.config.dataDir, 'evo-media', basename(String(item.file)))).catch(() => null));
+      if (!item || !buf || !app.services.waSendMedia) return void (await notify(loc, `📎 Mande você o material “${key}” para ${who(contact)}${caption ? `: ${caption}` : ''}`));
+      try {
+        const sent = await app.services.waSendMedia(loc, { contactId: contact.id, buf, mime: item.mime, name: item.name, caption, source: 'Workflow' });
+        if (!sent || sent.status === 'failed') throw new Error(sent?.error || 'WhatsApp desconectado');
+      } catch (e) {
+        await notify(loc, `⚠️ Material “${key}” não saiu para ${who(contact)}: ${(e as Error).message}`);
+      }
+    };
+
+    const stop = (loc: string, contactId: string, reason: string) => db.run(`UPDATE funil_leads SET status = 'stopped', reason = ?, next_at = NULL WHERE location_id = ? AND contact_id = ?`, reason.slice(0, 200), loc, contactId);
+
+    /** Próximo passo que se aplica, a partir de `from`. */
+    const following = (loc: string, start: Date, from: number): { index: number; due: Date } | null => {
+      for (let i = from; i < STEPS.length; i++) {
+        if (STEPS[i].emailOnly && !read(loc).email_on) continue;
+        const due = dueAt(STEPS[i], start, tzOf(loc));
+        if (due) return { index: i, due };
+      }
+      return null;
+    };
+
+    /** Começa a cadência. Quem já está em cadência ou é cliente não recomeça. */
+    const start = async (loc: string, contactId: string, opts: { classe?: string } = {}): Promise<'started' | 'skipped'> => {
+      const contact = getContact(app, loc, contactId);
+      if (!cadenceOn(loc) || !contact || contact.dnd || !contact.phone) return 'skipped';
+      const cur = db.get('SELECT status FROM funil_leads WHERE location_id = ? AND contact_id = ?', loc, contactId);
+      if (cur?.status === 'active' || (contact.tags ?? []).includes('cliente')) {
+        await notify(loc, `🔁 ${who(contact)} entrou de novo, mas já é cliente ou está em cadência. Não reiniciei.`);
+        return 'skipped';
+      }
+      const p = pipeline(loc);
+      let opp = db.get(`SELECT * FROM opportunities WHERE location_id = ? AND contact_id = ? AND pipeline_id = ? AND status = 'open'`, loc, contactId, p.id);
+      if (!opp) opp = createOpportunity(app, loc, { pipeline_id: p.id, contact_id: contactId, source: 'funil' });
+      else move(loc, opp.id, 'Novo lead');
+      const startedAt = new Date();
+      const first = following(loc, startedAt, 0)!;
+      db.run(
+        `INSERT INTO funil_leads (location_id, contact_id, opportunity_id, kind, started_at, step, next_at, status, reason) VALUES (?, ?, ?, 'cadencia', ?, ?, ?, 'active', '')
+         ON CONFLICT(location_id, contact_id) DO UPDATE SET opportunity_id = excluded.opportunity_id, kind = 'cadencia', started_at = excluded.started_at, step = excluded.step, next_at = excluded.next_at, status = 'active', reason = ''`,
+        loc, contactId, opp.id, startedAt.toISOString(), first.index, first.due.toISOString(),
+      );
+      logActivity(app, loc, contactId, 'funil.start', 'Entrou na cadência do funil Fôlego');
+      await notify(loc, `🟢 Lead novo${opts.classe ? ` (classe ${opts.classe})` : ''}: ${who(contact)}. Ligar em até 15 min.`);
+      await sendText(loc, contact, fillText(CONFIRMATION, contact));
+      return 'started';
+    };
+
+    const runStep = async (loc: string, contact: any, step: Step, oppId: string) => {
+      move(loc, oppId, step.stage);
+      if (step.call) await notify(loc, `📞 Ligar agora: ${who(contact)} (dia ${step.day})`);
+      else if (step.media) await sendMedia(loc, contact, step.media, step.text ? fillText(step.text, contact) : '');
+      else if (step.text) await sendText(loc, contact, fillText(step.text, contact));
+    };
+
+    const lastMessage = (loc: string, contactId: string) =>
+      db.get(`SELECT direction, created_at FROM messages WHERE location_id = ? AND contact_id = ? AND channel = 'whatsapp' ORDER BY created_at DESC LIMIT 1`, loc, contactId);
+
+    let running = false;
+    const tick = async (at: Date = new Date()) => {
+      if (running) return;
+      running = true;
+      try {
+        const rows = db.all(`SELECT * FROM funil_leads WHERE status = 'active' AND next_at <= ? ORDER BY next_at LIMIT 100`, at.toISOString());
+        for (const r of rows) {
+          const loc = r.location_id;
+          if (!cadenceOn(loc)) continue;
+          const contact = getContact(app, loc, r.contact_id);
+          if (!contact || contact.dnd) {
+            stop(loc, r.contact_id, 'Não perturbe');
+            continue;
+          }
+          const later = (when: string) => db.run('UPDATE funil_leads SET next_at = ? WHERE location_id = ? AND contact_id = ?', when, loc, r.contact_id);
+
+          if (r.kind === 'sumiu') {
+            // Enquanto a última mensagem é do lead, a bola está com o usuário: não conta como sumiço.
+            const last = lastMessage(loc, r.contact_id);
+            if (!last || last.direction === 'in') {
+              later(new Date(at.getTime() + 3_600_000).toISOString());
+              continue;
+            }
+            const due = new Date(new Date(r.started_at).getTime() + GHOST_DAYS[r.step] * 86_400_000);
+            if (due > at) {
+              later(due.toISOString());
+              continue;
+            }
+            await notify(loc, `👻 ${who(contact)} respondeu e sumiu (${GHOST_DAYS[r.step]} dias). Vale um toque seu.`);
+            const n = r.step + 1;
+            if (n >= GHOST_DAYS.length) stop(loc, r.contact_id, 'Fim da sequência de retomada');
+            else db.run('UPDATE funil_leads SET step = ?, next_at = ? WHERE location_id = ? AND contact_id = ?', n, new Date(new Date(r.started_at).getTime() + GHOST_DAYS[n] * 86_400_000).toISOString(), loc, r.contact_id);
+            continue;
+          }
+
+          const step = STEPS[r.step];
+          if (!step.call) {
+            const gate = app.services.funilGate(loc);
+            if (!gate.ok) {
+              later(gate.until);
+              continue;
+            }
+          }
+          await runStep(loc, contact, step, r.opportunity_id);
+          const next = following(loc, new Date(r.started_at), r.step + 1);
+          if (next) db.run('UPDATE funil_leads SET step = ?, next_at = ? WHERE location_id = ? AND contact_id = ?', next.index, next.due.toISOString(), loc, r.contact_id);
+          else {
+            stop(loc, r.contact_id, 'Cadência completa sem resposta');
+            move(loc, r.opportunity_id, 'Sem resposta');
+          }
+        }
+      } finally {
+        running = false;
+      }
+    };
+    app.services.funilTick = tick;
+    app.services.funilStart = start;
+    app.onTick(() => tick());
+
+    app.events.on('contact.tag_added', (e) => {
+      if (e.data.tag === START_TAG && cadenceOn(e.locationId)) start(e.locationId, e.data.contactId).catch((err) => console.error('[funil]', err));
+    });
+
+    // Qualquer resposta para a cadência, move para "Respondeu" e avisa. A partir daí vale o "respondeu e sumiu".
+    app.events.on('message.inbound', (e) => {
+      const m = e.data.message;
+      if (m?.channel !== 'whatsapp' || m.direction !== 'in' || !cadenceOn(e.locationId)) return;
+      const loc = e.locationId;
+      const r = db.get('SELECT * FROM funil_leads WHERE location_id = ? AND contact_id = ?', loc, m.contact_id);
+      if (!r || r.status !== 'active') return;
+      const contact = getContact(app, loc, m.contact_id);
+      if (!contact) return;
+      const first = r.kind === 'cadencia';
+      if (contact.dnd) stop(loc, m.contact_id, 'Pediu para parar');
+      else db.run(`UPDATE funil_leads SET kind = 'sumiu', step = 0, started_at = ?, next_at = ? WHERE location_id = ? AND contact_id = ?`, m.created_at, new Date(Date.parse(m.created_at) + 86_400_000).toISOString(), loc, m.contact_id);
+      if (first) {
+        move(loc, r.opportunity_id, 'Respondeu');
+        notify(loc, `💬 ${who(contact)} respondeu: “${String(m.body).slice(0, 200)}”`);
+      }
+    });
+
+    // Você mover o card (agendou, sem interesse, perdido…) encerra as mensagens.
+    app.events.on('opportunity.stage_changed', (e) => {
+      const opp = e.data.opportunity;
+      if (!opp || !cadenceOn(e.locationId) || !STOP_STAGES.includes(stageName(e.locationId, opp))) return;
+      stop(e.locationId, opp.contact_id, `Card movido para ${stageName(e.locationId, opp)}`);
+    });
+    app.events.on('appointment.booked', (e) => {
+      if (e.data.contactId && cadenceOn(e.locationId)) stop(e.locationId, e.data.contactId, 'Reunião marcada');
+    });
+
+    // --- quiz da landing page ---------------------------------------------------------------
+    const hits = new Map<string, number[]>();
+    const limited = (ip: string) => {
+      const at = Date.now();
+      const list = (hits.get(ip) ?? []).filter((t) => at - t < 3_600_000);
+      list.push(at);
+      hits.set(ip, list);
+      return list.length > 10;
+    };
+    const locationOf = (locId: string) => {
+      const loc = app.location(locId);
+      if (!loc || !cadenceOn(locId)) throw new HttpError(404, 'Página não encontrada');
+      return loc;
+    };
+    router.get('/q/folego/:loc', 'public', (ctx) => {
+      locationOf(ctx.params.loc);
+      return html(quizPage(ctx.params.loc, read(ctx.params.loc).pixel_id));
+    });
+    router.post('/api/public/folego-quiz/:loc', 'public', async (ctx) => {
+      const loc = ctx.params.loc;
+      locationOf(loc);
+      if (limited(ctx.ip)) throw new HttpError(429, 'Muitas tentativas, tente mais tarde');
+      const b = ctx.body ?? {};
+      if (b._hp) return { ok: true, fits: false };
+      const nicho = b.nicho === 'metalurgica' ? 'metalurgica' : 'serralheria';
+      const faixa = FAIXAS[nicho][Number(b.faturamento)];
+      if (!faixa || !['dono', 'socio', 'filho', 'gerente', 'funcionario'].includes(b.cargo) || !['so', '2a4', '5a9', '10'].includes(b.equipe)) throw bad('Responda todas as perguntas.');
+      const name = str(b.nome, 'Nome', { required: true, max: 80 });
+      const phone = phoneBr(String(b.whatsapp ?? ''));
+      if (phone.length < 12) throw bad('Informe o WhatsApp com DDD.');
+      const classe = classify({ cargo: b.cargo as Cargo, faturamento: faixa[0], equipe: b.equipe as Equipe }, CORTE[nicho]);
+      const [first, ...rest] = name.split(/\s+/);
+      const digits = (v: string) => v.replace(/\D/g, '').slice(-8);
+      // Mesmo telefone = mesmo contato, ainda que o formato gravado seja outro.
+      const same = db.all(`SELECT id, phone FROM contacts WHERE location_id = ? AND phone != ''`, loc).find((c) => phoneBr(String(c.phone)) === phone && digits(String(c.phone)) === digits(phone));
+      const campanha = String(b.utm_campaign ?? '').trim().slice(0, 60);
+      const { contact } = upsertContact(
+        app,
+        loc,
+        { ...(same ? { id: same.id } : {}), first_name: first, last_name: rest.join(' '), phone, email: String(b.email ?? '').trim().slice(0, 160), company: String(b.empresa ?? '').trim().slice(0, 120), custom: { quiz_cargo: b.cargo, quiz_faturamento: faixa[1], quiz_equipe: b.equipe } },
+        { source: 'quiz', publicInput: true, tags: [`nicho-${nicho}`, 'origem-quiz', `classe-${classe}`, ...(campanha ? [`campanha-${campanha}`] : [])] },
+      );
+      if (classe === 'D') {
+        const p = pipeline(loc);
+        if (!db.get(`SELECT 1 FROM opportunities WHERE location_id = ? AND contact_id = ? AND pipeline_id = ?`, loc, contact.id, p.id)) createOpportunity(app, loc, { pipeline_id: p.id, contact_id: contact.id, source: 'quiz' });
+        await notify(loc, `📋 Lead classe D (Plano Start, sem ligação): ${who(contact)}`);
+      } else await start(loc, contact.id, { classe });
+      return { ok: true, fits: classe !== 'D' };
+    });
+
+    router.get('/api/folego-funil', 'location', (ctx) => ({
+      available: flagOn(ctx.locationId),
+      settings: read(ctx.locationId),
+      numbers: db.all('SELECT id, label, phone, status FROM evo_numbers WHERE location_id = ? ORDER BY created_at', ctx.locationId),
+      library: db.all('SELECT id, label, name FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', ctx.locationId),
+      quiz_url: `/q/folego/${ctx.locationId}`,
+    }));
+    router.put('/api/folego-funil/settings', 'location', (ctx) => {
+      if (!flagOn(ctx.locationId)) throw bad('Funil da Fôlego desligado nesta subconta (flag “folego_funil”).');
+      const next = clampSettings(ctx.body ?? {}, read(ctx.locationId));
+      if (next.auto_number_id && !db.get('SELECT 1 FROM evo_numbers WHERE id = ? AND location_id = ?', next.auto_number_id, ctx.locationId)) throw bad('Número não encontrado.');
+      db.run(`INSERT INTO funil_settings (location_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(location_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, ctx.locationId, JSON.stringify(next), now());
+      if (next.cadence_on) pipeline(ctx.locationId);
+      return { settings: next };
+    });
+  },
+};

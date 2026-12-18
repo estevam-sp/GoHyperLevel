@@ -52,6 +52,9 @@ export const folegoWaSdrModule: Module = {
         return { result: 'Lead já respondeu – nada enviado, sequência encerrada', end: true };
       }
       if (contact.dnd) throw new Error('Contato em Não perturbe');
+      // Fork: limite diário e janela de horário (só com a flag "folego_funil" e o interruptor ligados; senão passa direto).
+      const gate = app.services.funilGate?.(loc);
+      if (gate && !gate.ok) return { result: `${gate.reason} – tenta de novo mais tarde`, wait_until: gate.until, stay: true };
 
       const attempt = list.filter((m) => m.direction === 'out' && m.created_at > since).length + 1;
       const history = list.map((m) => (String(m.source).startsWith(`${SOURCE} ·`) ? { ...m, source: 'KI-Assistent' } : m));
@@ -64,7 +67,7 @@ export const folegoWaSdrModule: Module = {
       }
       if (!text) throw new Error('A IA não escreveu nada');
 
-      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: text, source: SOURCE });
+      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: text, source: SOURCE, ...(gate?.numberId ? { numberId: gate.numberId } : {}) });
       if (!sent) throw new Error('Conecte um número de WhatsApp (QR code) em Configurações → Canais');
       if (sent.status === 'failed') throw new Error(sent.error || 'O WhatsApp não aceitou o envio');
 
