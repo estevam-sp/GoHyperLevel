@@ -9,7 +9,9 @@ import { hmInTz, localDayStart, weekdayKey, ymdInTz } from '../core/time.js';
 import { id, now } from '../core/util.js';
 import { getContact, logActivity, upsertContact } from '../services/contacts.js';
 import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
-import { CONFIRMATION, CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, classify, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, TEXT_KEYS, classify, defaultAtendente, defaultInstructions, defaultTexts, isFolego, stepKey, MESSAGE_STEPS, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { bookableCalendars } from '../services/ai-booking.js';
+import { dataBr, sdrFor } from '../services/folego-sdr.js';
 import { quizPage } from '../services/folego-quiz.js';
 
 export const FLAG = 'folego_funil';
@@ -32,11 +34,21 @@ export interface FunilSettings {
   pixel_id: string;
   /** Há e-mail saindo de verdade? Sem isso a mensagem "mandei no seu e-mail" não sai. */
   email_on: boolean;
+  /** A IA responde os leads do funil e marca a reunião. */
+  sdr_on: boolean;
+  /** Calendário da reunião; vazio = o único disponível. */
+  calendar_id: string;
+  /** Quem assina as mensagens; vazio = padrão da subconta. */
+  atendente: string;
+  /** Instruções extras do SDR; vazio = padrão da subconta. */
+  instructions: string;
+  /** Só os textos que você mudou. Vazio ('') = a mensagem não é enviada. */
+  texts: Record<string, string>;
   /** Ids da biblioteca de mídia (vídeos, print e áudios). */
   media: Partial<Record<MediaKey, string>>;
 }
 
-export const DEFAULTS: FunilSettings = { limit_on: false, daily_limit: 40, start_hour: 8, end_hour: 20, weekdays: [...DAYS], auto_number_id: '', cadence_on: false, notify_phone: '', pixel_id: '', email_on: false, media: {} };
+export const DEFAULTS: FunilSettings = { limit_on: false, daily_limit: 40, start_hour: 8, end_hour: 20, weekdays: [...DAYS], auto_number_id: '', cadence_on: false, notify_phone: '', pixel_id: '', email_on: false, sdr_on: false, calendar_id: '', atendente: '', instructions: '', texts: {}, media: {} };
 
 const MEDIA_KEYS: MediaKey[] = ['mariana', 'print', 'suprindo', 'audio1', 'audio2'];
 
@@ -64,8 +76,14 @@ export const clampSettings = (b: Record<string, any>, cur: FunilSettings): Funil
     notify_phone: b.notify_phone === undefined ? cur.notify_phone : phoneBr(String(b.notify_phone)),
     pixel_id: b.pixel_id === undefined ? cur.pixel_id : String(b.pixel_id).replace(/\D/g, '').slice(0, 30),
     email_on: b.email_on === undefined ? cur.email_on : !!b.email_on,
+    sdr_on: b.sdr_on === undefined ? cur.sdr_on : !!b.sdr_on,
+    calendar_id: b.calendar_id === undefined ? cur.calendar_id : String(b.calendar_id).slice(0, 64),
+    atendente: b.atendente === undefined ? cur.atendente : String(b.atendente).trim().slice(0, 60),
+    instructions: b.instructions === undefined ? cur.instructions : String(b.instructions).trim().slice(0, 4000),
+    texts: b.texts && typeof b.texts === 'object' ? Object.fromEntries(TEXT_KEYS.filter((k) => typeof b.texts[k] === 'string').map((k) => [k, String(b.texts[k]).trim().slice(0, 1000)])) : cur.texts,
     media: b.media && typeof b.media === 'object' ? Object.fromEntries(MEDIA_KEYS.map((k) => [k, String(b.media[k] ?? '').slice(0, 64)])) : cur.media,
   };
+  if (next.texts.robot && !/assistente|rob[oô]|autom[aá]tic|intelig[eê]ncia artificial|\bIA\b/i.test(next.texts.robot)) throw bad('A resposta para “é robô?” precisa dizer que é um assistente automático.');
   if (next.end_hour <= next.start_hour) throw bad('A hora final precisa ser depois da inicial.');
   if (!next.weekdays.length) throw bad('Escolha pelo menos um dia da semana.');
   return next;
@@ -143,10 +161,24 @@ export const folegoFunilModule: Module = {
     // --- cadência ---------------------------------------------------------------------------
     const cadenceOn = (loc: string) => flagOn(loc) && read(loc).cadence_on;
 
+    const sdrOn = (loc: string) => cadenceOn(loc) && read(loc).sdr_on;
+    const nameOf = (loc: string) => app.location(loc)?.name ?? '';
+    const atendenteOf = (loc: string) => read(loc).atendente || defaultAtendente(nameOf(loc));
+    const textOf = (loc: string, key: string) => read(loc).texts[key] ?? defaultTexts(nameOf(loc))[key] ?? '';
+    /** Texto pronto para o contato (ou com os dados da empresa já preenchidos). */
+    const message = (loc: string, key: string, contact: any) => fillText(textOf(loc, key), contact, { atendente: atendenteOf(loc), minha_empresa: nameOf(loc) });
+    app.services.funilSdr = (loc: string, contactId: string) => {
+      if (!sdrOn(loc)) return null;
+      const extra = { atendente: atendenteOf(loc), minha_empresa: nameOf(loc) };
+      // {quando} fica para o agendamento; {nome} é o do contato.
+      const keep = (key: string) => fillText(textOf(loc, key) || defaultTexts(nameOf(loc))[key], getContact(app, loc, contactId) ?? {}, { ...extra, quando: '{quando}' });
+      return sdrFor(app, loc, contactId, read(loc).calendar_id, { empresa: nameOf(loc), atendente: atendenteOf(loc), instructions: read(loc).instructions || defaultInstructions(nameOf(loc)), booked: keep('booked'), robot: keep('robot') });
+    };
+
     const pipeline = (loc: string) => {
-      const found = db.get('SELECT id FROM pipelines WHERE location_id = ? AND name = ?', loc, PIPELINE_NAME);
+      const found = db.get('SELECT id FROM pipelines WHERE location_id = ? AND name IN (?, ?)', loc, PIPELINE_NAME, 'Funil comercial');
       if (found) return getPipeline(app, loc, found.id)!;
-      const row = { id: id(), location_id: loc, name: PIPELINE_NAME, stages: JSON.stringify(STAGES.map((name) => ({ id: id(8), name }))), created_at: now() };
+      const row = { id: id(), location_id: loc, name: isFolego(nameOf(loc)) ? PIPELINE_NAME : 'Funil comercial', stages: JSON.stringify(STAGES.map((name) => ({ id: id(8), name }))), created_at: now() };
       db.insert('pipelines', row);
       return getPipeline(app, loc, row.id)!;
     };
@@ -198,9 +230,14 @@ export const folegoFunilModule: Module = {
     const stop = (loc: string, contactId: string, reason: string) => db.run(`UPDATE funil_leads SET status = 'stopped', reason = ?, next_at = NULL WHERE location_id = ? AND contact_id = ?`, reason.slice(0, 200), loc, contactId);
 
     /** Próximo passo que se aplica, a partir de `from`. */
-    const following = (loc: string, start: Date, from: number): { index: number; due: Date } | null => {
+    const following = (loc: string, contactId: string, start: Date, from: number): { index: number; due: Date } | null => {
+      // Classe C com SDR ligado: a IA conversa primeiro, sem aviso de ligação nem "tentei te ligar".
+      const aiFirst = sdrOn(loc) && !!getContact(app, loc, contactId)?.tags?.includes('classe-C');
       for (let i = from; i < STEPS.length; i++) {
+        if (aiFirst && (STEPS[i].call || STEPS[i].afterCall)) continue;
         if (STEPS[i].emailOnly && !read(loc).email_on) continue;
+        // Mensagem apagada na tela (e sem mídia) não existe.
+        if (!STEPS[i].call && !STEPS[i].media && !textOf(loc, stepKey(STEPS[i]))) continue;
         const due = dueAt(STEPS[i], start, tzOf(loc));
         if (due) return { index: i, due };
       }
@@ -221,23 +258,31 @@ export const folegoFunilModule: Module = {
       if (!opp) opp = createOpportunity(app, loc, { pipeline_id: p.id, contact_id: contactId, source: 'funil' });
       else move(loc, opp.id, 'Novo lead');
       const startedAt = new Date();
-      const first = following(loc, startedAt, 0)!;
+      const first = following(loc, contactId, startedAt, 0)!;
       db.run(
         `INSERT INTO funil_leads (location_id, contact_id, opportunity_id, kind, started_at, step, next_at, status, reason) VALUES (?, ?, ?, 'cadencia', ?, ?, ?, 'active', '')
          ON CONFLICT(location_id, contact_id) DO UPDATE SET opportunity_id = excluded.opportunity_id, kind = 'cadencia', started_at = excluded.started_at, step = excluded.step, next_at = excluded.next_at, status = 'active', reason = ''`,
         loc, contactId, opp.id, startedAt.toISOString(), first.index, first.due.toISOString(),
       );
       logActivity(app, loc, contactId, 'funil.start', 'Entrou na cadência do funil Fôlego');
-      await notify(loc, `🟢 Lead novo${opts.classe ? ` (classe ${opts.classe})` : ''}: ${who(contact)}. Ligar em até 15 min.`);
-      await sendText(loc, contact, fillText(CONFIRMATION, contact));
+      const aiFirst = sdrOn(loc) && opts.classe === 'C';
+      await notify(loc, `🟢 Lead novo${opts.classe ? ` (classe ${opts.classe})` : ''}: ${who(contact)}. ${aiFirst ? 'A IA conversa primeiro.' : 'Ligar em até 15 min.'}`);
+      if (sdrOn(loc)) app.services.waAiOn?.(loc, contactId);
+      for (const key of aiFirst ? ['confirmation', 'opening'] : ['confirmation']) {
+        const text = message(loc, key, contact);
+        if (text) await sendText(loc, contact, text);
+      }
       return 'started';
     };
 
     const runStep = async (loc: string, contact: any, step: Step, oppId: string) => {
       move(loc, oppId, step.stage);
       if (step.call) await notify(loc, `📞 Ligar agora: ${who(contact)} (dia ${step.day})`);
-      else if (step.media) await sendMedia(loc, contact, step.media, step.text ? fillText(step.text, contact) : '');
-      else if (step.text) await sendText(loc, contact, fillText(step.text, contact));
+      else if (step.media) await sendMedia(loc, contact, step.media, message(loc, stepKey(step), contact));
+      else {
+        const text = message(loc, stepKey(step), contact);
+        if (text) await sendText(loc, contact, text);
+      }
     };
 
     const lastMessage = (loc: string, contactId: string) =>
@@ -287,7 +332,7 @@ export const folegoFunilModule: Module = {
             }
           }
           await runStep(loc, contact, step, r.opportunity_id);
-          const next = following(loc, new Date(r.started_at), r.step + 1);
+          const next = following(loc, r.contact_id, new Date(r.started_at), r.step + 1);
           if (next) db.run('UPDATE funil_leads SET step = ?, next_at = ? WHERE location_id = ? AND contact_id = ?', next.index, next.due.toISOString(), loc, r.contact_id);
           else {
             stop(loc, r.contact_id, 'Cadência completa sem resposta');
@@ -328,10 +373,28 @@ export const folegoFunilModule: Module = {
     app.events.on('opportunity.stage_changed', (e) => {
       const opp = e.data.opportunity;
       if (!opp || !cadenceOn(e.locationId) || !STOP_STAGES.includes(stageName(e.locationId, opp))) return;
-      stop(e.locationId, opp.contact_id, `Card movido para ${stageName(e.locationId, opp)}`);
+      const name = stageName(e.locationId, opp);
+      stop(e.locationId, opp.contact_id, `Card movido para ${name}`);
+      if (['Reunião realizada', 'Proposta', 'Negociação', 'Ganho', 'Perdido'].includes(name)) app.services.waAiOff?.(e.locationId, opp.contact_id, `Card movido para ${name}`);
     });
     app.events.on('appointment.booked', (e) => {
-      if (e.data.contactId && cadenceOn(e.locationId)) stop(e.locationId, e.data.contactId, 'Reunião marcada');
+      const loc = e.locationId;
+      const { contactId, appointment } = e.data;
+      if (!contactId || !cadenceOn(loc)) return;
+      stop(loc, contactId, 'Reunião marcada');
+      const contact = getContact(app, loc, contactId);
+      if (!contact) return;
+      const p = pipeline(loc);
+      let opp = db.get(`SELECT * FROM opportunities WHERE location_id = ? AND contact_id = ? AND pipeline_id = ? AND status = 'open'`, loc, contactId, p.id);
+      if (!opp && appointment?.source === 'KI-Buchung') opp = createOpportunity(app, loc, { pipeline_id: p.id, contact_id: contactId, source: 'funil' });
+      if (!opp) return;
+      move(loc, opp.id, 'Reunião agendada');
+      notify(loc, `📅 Reunião marcada: ${who(contact)} – ${dataBr(appointment.start_at, tzOf(loc))}`);
+    });
+    // A IA passou a conversa: avisa no seu WhatsApp.
+    app.events.on('ai.handoff', (e) => {
+      const contact = e.data.contactId && cadenceOn(e.locationId) ? getContact(app, e.locationId, e.data.contactId) : undefined;
+      if (contact) notify(e.locationId, `🙋 A IA passou a conversa para você: ${who(contact)}. Motivo: ${e.data.reason}`);
     });
 
     // --- quiz da landing page ---------------------------------------------------------------
@@ -389,11 +452,19 @@ export const folegoFunilModule: Module = {
       settings: read(ctx.locationId),
       numbers: db.all('SELECT id, label, phone, status FROM evo_numbers WHERE location_id = ? ORDER BY created_at', ctx.locationId),
       library: db.all('SELECT id, label, name FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', ctx.locationId),
+      calendars: bookableCalendars(app, ctx.locationId).map((c) => ({ id: c.id, name: c.name })),
+      // A página do quiz é da Fôlego (nichos e marca): só aparece para ela.
+      is_folego: isFolego(nameOf(ctx.locationId)),
+      defaults: { atendente: defaultAtendente(nameOf(ctx.locationId)), instructions: defaultInstructions(nameOf(ctx.locationId)), texts: defaultTexts(nameOf(ctx.locationId)) },
+      steps: MESSAGE_STEPS.map((st) => ({ key: stepKey(st), day: st.day, at: st.at ?? '', after: st.after ?? 0, media: st.media ?? '' })),
       quiz_url: `/q/folego/${ctx.locationId}`,
     }));
     router.put('/api/folego-funil/settings', 'location', (ctx) => {
       if (!flagOn(ctx.locationId)) throw bad('Funil da Fôlego desligado nesta subconta (flag “folego_funil”).');
       const next = clampSettings(ctx.body ?? {}, read(ctx.locationId));
+      const def = defaultTexts(nameOf(ctx.locationId));
+      next.texts = Object.fromEntries(Object.entries(next.texts).filter(([k, v]) => v !== def[k]));
+      if (next.calendar_id && !db.get('SELECT 1 FROM calendars WHERE id = ? AND location_id = ?', next.calendar_id, ctx.locationId)) throw bad('Calendário não encontrado.');
       if (next.auto_number_id && !db.get('SELECT 1 FROM evo_numbers WHERE id = ? AND location_id = ?', next.auto_number_id, ctx.locationId)) throw bad('Número não encontrado.');
       db.run(`INSERT INTO funil_settings (location_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(location_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, ctx.locationId, JSON.stringify(next), now());
       if (next.cadence_on) pipeline(ctx.locationId);

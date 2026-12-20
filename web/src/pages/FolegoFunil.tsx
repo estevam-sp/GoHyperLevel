@@ -8,9 +8,11 @@ import { Field, Input, act, useLoad } from '../ui';
  * Texto fixo em português (fork da agência).
  */
 
-type S = { cadence_on: boolean; notify_phone: string; pixel_id: string; email_on: boolean; media: Record<string, string>; limit_on: boolean; daily_limit: number; start_hour: number; end_hour: number; weekdays: string[]; auto_number_id: string };
-type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string };
-const MEDIA: [string, string][] = [['mariana', 'Vídeo Mariana'], ['suprindo', 'Vídeo Suprindo Soldas'], ['print', 'Print R$189 mil'], ['audio1', 'Áudio 1'], ['audio2', 'Áudio 2']];
+type S = { cadence_on: boolean; notify_phone: string; pixel_id: string; email_on: boolean; sdr_on: boolean; calendar_id: string; atendente: string; instructions: string; texts: Record<string, string>; media: Record<string, string>; limit_on: boolean; daily_limit: number; start_hour: number; end_hour: number; weekdays: string[]; auto_number_id: string };
+type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string; calendars: { id: string; name: string }[]; is_folego: boolean; defaults: { atendente: string; instructions: string; texts: Record<string, string> }; steps: { key: string; day: number; at: string; after: number; media: string }[] };
+const MEDIA: [string, string][] = [['mariana', 'Vídeo 1 (depoimento)'], ['suprindo', 'Vídeo 2 (cliente)'], ['print', 'Imagem de resultado'], ['audio1', 'Áudio 1'], ['audio2', 'Áudio 2']];
+const MAIN: [string, string][] = [['confirmation', 'Assim que o lead entra'], ['opening', 'Primeira pergunta da IA (classe C)'], ['booked', 'Quando marca a reunião'], ['robot', 'Quando perguntam se é robô']];
+const whenLabel = (s: Info['steps'][number]) => `Dia ${s.day} · ${s.at || (s.after ? `${s.after} min depois` : 'na entrada')}${s.media ? ` · legenda de ${MEDIA.find(([k]) => k === s.media)?.[1]}` : ''}`;
 const DAYS: [string, string][] = [['mon', 'Seg'], ['tue', 'Ter'], ['wed', 'Qua'], ['thu', 'Qui'], ['fri', 'Sex'], ['sat', 'Sáb'], ['sun', 'Dom']];
 
 export function FolegoFunilCard() {
@@ -21,6 +23,12 @@ export function FolegoFunilCard() {
   }, [info.data]);
   if (!info.data?.available || !s) return null;
   const set = (p: Partial<S>) => setS({ ...s, ...p });
+  const d = info.data.defaults;
+  const textBox = (key: string, label: string) => (
+    <Field key={key} label={label}>
+      <textarea rows={2} style={{ width: '100%' }} value={s.texts[key] ?? d.texts[key] ?? ''} onChange={(e) => set({ texts: { ...s.texts, [key]: e.target.value } })} />
+    </Field>
+  );
   const save = async () => {
     const r = await act(() => api.put<{ settings: S }>('/api/folego-funil/settings', s), 'Salvo');
     if (r) setS(r.settings);
@@ -28,7 +36,7 @@ export function FolegoFunilCard() {
 
   return (
     <div className="card">
-      <h2 style={{ margin: 0 }}>Funil Fôlego: limite, horário e cadência</h2>
+      <h2 style={{ margin: 0 }}>Funil comercial: limite, horário e cadência</h2>
       <p className="muted small">Vale para as mensagens que o sistema envia sozinho (cadência, SDR de IA, lembretes). Quando passa do horário ou do limite, a mensagem espera e sai quando liberar. Respostas a quem escreve primeiro não são seguradas.</p>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
         <input type="checkbox" checked={s.limit_on} onChange={(e) => set({ limit_on: e.target.checked })} />
@@ -72,7 +80,8 @@ export function FolegoFunilCard() {
       {s.cadence_on && (
         <>
           <p className="muted small">
-            Link do quiz: <a href={info.data.quiz_url} target="_blank" rel="noreferrer">{location.origin + info.data.quiz_url}</a>. Para testar com um contato, coloque a tag <code>cadencia-folego</code> nele.
+            {info.data.is_folego && (<>Link do quiz: <a href={info.data.quiz_url} target="_blank" rel="noreferrer">{location.origin + info.data.quiz_url}</a>. </>)}
+            Para colocar um contato na cadência, coloque a tag <code>cadencia-folego</code> nele.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
             <Field label="Seu WhatsApp (avisos)" hint="Com DDD. Use um número diferente do das automações">
@@ -92,6 +101,36 @@ export function FolegoFunilCard() {
               </Field>
             ))}
           </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
+            <input type="checkbox" checked={s.sdr_on} onChange={(e) => set({ sdr_on: e.target.checked })} />
+            <strong>{s.sdr_on ? 'SDR de IA ligado' : 'SDR de IA desligado'}</strong> (responde os leads do funil e marca a reunião)
+          </label>
+          {s.sdr_on && (
+            <Field label="Calendário das reuniões" hint={info.data.calendars.length ? 'A IA só oferece horários livres dele' : 'Crie um calendário na Agenda; sem ele a IA passa a conversa para você'}>
+              <select value={s.calendar_id} onChange={(e) => set({ calendar_id: e.target.value })}>
+                <option value="">{info.data.calendars.length === 1 ? info.data.calendars[0].name : 'Escolha um'}</option>
+                {info.data.calendars.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <details style={{ margin: '8px 0' }}>
+            <summary style={{ cursor: 'pointer' }}><strong>Textos das mensagens</strong></summary>
+            <p className="muted small">
+              Preenchidos sozinhos: <code>{'{nome}'}</code> e <code>{'{empresa}'}</code> (do lead), <code>{'{atendente}'}</code>, <code>{'{minha_empresa}'}</code> e <code>{'{quando}'}</code> (data marcada). Apagou o texto, a mensagem não sai.
+            </p>
+            <Field label="Quem assina as mensagens">
+              <Input value={s.atendente} placeholder={d.atendente || 'Nome de quem atende'} onChange={(v) => set({ atendente: String(v) })} />
+            </Field>
+            <Field label="Instruções do SDR de IA" hint="Como falar, o que perguntar, o que nunca dizer. Ele nunca se passa por humano.">
+              <textarea rows={6} style={{ width: '100%' }} value={s.instructions} placeholder={d.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+            </Field>
+            {MAIN.map(([k, label]) => textBox(k, label))}
+            <h4 style={{ margin: '12px 0 4px' }}>Cadência</h4>
+            {info.data.steps.map((st) => textBox(st.key, whenLabel(st)))}
+            <button type="button" className="btn" onClick={() => set({ texts: {}, atendente: '', instructions: '' })}>Restaurar textos padrão</button>
+          </details>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
             <input type="checkbox" checked={s.email_on} onChange={(e) => set({ email_on: e.target.checked })} />
             O e-mail já sai de verdade (libera a mensagem “mandei no seu e-mail”)

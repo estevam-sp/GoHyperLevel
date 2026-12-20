@@ -20,15 +20,20 @@ export interface Step {
   media?: MediaKey;
   /** Só faz sentido se o lead entrou durante o dia. */
   daytimeOnly?: boolean;
+  /** Fala da ligação: não sai quando a IA conversa primeiro (classe C). */
+  afterCall?: boolean;
   /** Só com e-mail de verdade ligado (senão a mensagem mentiria). */
   emailOnly?: boolean;
 }
 
 export const CONFIRMATION = 'Olá, {nome}! Sou o Estevam, executivo comercial da Fôlego. Recebi o seu cadastro, deu tudo certo!';
 
+/** Primeira pergunta da IA para classe C. */
+export const AI_OPENING = 'Me conta uma coisa, {nome}: o que vocês fabricam aí e de que cidade são?';
+
 export const STEPS: Step[] = [
   { day: 0, after: 0, stage: 'Novo lead', call: true },
-  { day: 0, after: 30, stage: 'Follow 1', text: 'Tentei te ligar agora há pouco e não consegui. Melhor hoje à tarde ou amanhã de manhã?' },
+  { day: 0, after: 30, afterCall: true, stage: 'Follow 1', text: 'Tentei te ligar agora há pouco e não consegui. Melhor hoje à tarde ou amanhã de manhã?' },
   { day: 0, after: 180, stage: 'Follow 1', call: true },
   { day: 0, at: '19:30', stage: 'Follow 1', daytimeOnly: true, text: 'Salva esse número aí, é o da Fôlego. Qualquer coisa me chama por ele.' },
   { day: 1, at: '08:30', stage: 'Follow 1', call: true },
@@ -54,8 +59,8 @@ export const STEPS: Step[] = [
 /** "Respondeu e sumiu": dias depois da última resposta. Textos ainda não escritos: o sistema avisa o usuário. */
 export const GHOST_DAYS = [1, 2, 4, 7];
 
-export const fillText = (t: string, c: { first_name?: string; company?: string }) =>
-  t.replaceAll('{nome}', c.first_name || '').replaceAll('{empresa}', c.company || 'sua empresa').replace(/^, /, '').replace(' ,', ',');
+export const fillText = (t: string, c: { first_name?: string; company?: string }, extra: { atendente?: string; minha_empresa?: string; quando?: string } = {}) =>
+  t.replaceAll('{atendente}', extra.atendente || 'a equipe').replaceAll('{minha_empresa}', extra.minha_empresa || '').replaceAll('{quando}', extra.quando || '').replaceAll('{nome}', c.first_name || '').replaceAll('{empresa}', c.company || 'sua empresa').replace(/^, /, '').replace(' ,', ',');
 
 const localHour = (d: Date, tz: string) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(d));
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -100,3 +105,39 @@ export const FAIXAS: Record<'serralheria' | 'metalurgica', [number, string][]> =
   metalurgica: [[0, 'Até R$ 100 mil'], [100000, 'De R$ 100 a 200 mil'], [200000, 'De R$ 200 a 500 mil'], [500000, 'Acima de R$ 500 mil']],
 };
 export const CORTE = { serralheria: 30000, metalurgica: 100000 } as const;
+
+// --- textos editáveis na tela (por subconta) ----------------------------------------------------
+/** Chave estável de uma mensagem da cadência: dia + horário (ou minutos depois da entrada). */
+export const stepKey = (s: Step) => `d${s.day}-${s.at ?? s.after ?? 0}`;
+export const MESSAGE_STEPS = STEPS.filter((s) => !s.call);
+export const ROBOT_REPLY = 'Sou um assistente automático da {minha_empresa}, sim. Já chamei {atendente} para continuar a conversa com você.';
+
+/** Os textos aprovados da Fôlego: padrão só de quem é a Fôlego (citam nomes e casos reais). */
+const FOLEGO: Record<string, string> = {
+  confirmation: CONFIRMATION,
+  opening: AI_OPENING,
+  booked: 'Fechado! Ficou marcada nossa conversa para {quando}. Qualquer imprevisto me avisa por aqui.',
+  robot: ROBOT_REPLY,
+  ...Object.fromEntries(MESSAGE_STEPS.map((s) => [stepKey(s), s.text ?? ''])),
+};
+
+/** Padrão das demais subcontas: neutro, sem nome de pessoa, nicho ou caso de outro. */
+const GENERIC: Record<string, string> = {
+  ...Object.fromEntries(MESSAGE_STEPS.map((s) => [stepKey(s), ''])),
+  confirmation: 'Olá, {nome}! Aqui é da {minha_empresa}. Recebi o seu cadastro, deu tudo certo!',
+  opening: 'Me conta uma coisa, {nome}: o que você está procurando resolver agora?',
+  booked: FOLEGO.booked,
+  robot: ROBOT_REPLY,
+  'd0-30': 'Tentei te ligar agora há pouco e não consegui. Melhor hoje à tarde ou amanhã de manhã?',
+  'd1-09:00': 'Bom dia {nome}. Posso te fazer uma pergunta rápida sobre o que você procurou?',
+  'd2-18:00': 'Prefere que a gente fale por aqui mesmo ou por ligação?',
+  'd3-09:00': 'Bom dia. Esse assunto ainda faz sentido para você ou já resolveu?',
+  'd8-10:00': 'Ainda faz sentido a gente conversar? Pode falar que não, sem problema.',
+  'd10-10:00': 'Vou parar de te chamar por aqui para não incomodar. Se mais para frente fizer sentido, é só me chamar.',
+};
+
+export const TEXT_KEYS = Object.keys(GENERIC);
+export const isFolego = (name: string) => /f[oô]lego/i.test(name);
+export const defaultTexts = (name: string) => (isFolego(name) ? FOLEGO : GENERIC);
+export const defaultAtendente = (name: string) => (isFolego(name) ? 'Estevam' : '');
+export const defaultInstructions = (name: string) => (isFolego(name) ? 'Você é o executivo comercial da Fôlego. Não use a palavra "especialista".' : '');

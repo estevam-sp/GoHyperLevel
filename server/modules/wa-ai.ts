@@ -4,6 +4,8 @@ import type { Module } from '../core/app.js';
 import { denyUnless, permits, resolve } from '../services/record-access.js';
 import { bad, notFound } from '../core/http.js';
 import { now } from '../core/util.js';
+import { getOrCreateConversation } from '../services/messaging.js';
+import { ROBOT, splitBook } from '../services/folego-sdr.js';
 import { BOT_SCHEMA, contactBlock, handoffAfter, handoffBefore, parseBotOutput, transcript } from '../services/ai-context.js';
 import { addTags, getContact, logActivity } from '../services/contacts.js';
 import { transcribe } from '../services/voice-engine.js';
@@ -87,6 +89,18 @@ export const waAiModule: Module = {
       return out(loc, ctx.params.id);
     });
 
+    // Fork: o funil da Fôlego liga o botão "IA" sozinho quando o lead entra e desliga quando o card avança.
+    app.services.waAiOn = (loc: string, contactId: string) => {
+      db.run(
+        `INSERT INTO wa_ai (conversation_id, location_id, active, since) VALUES (?, ?, 1, ?)
+         ON CONFLICT(conversation_id) DO UPDATE SET active = 1, since = excluded.since, answered_until = '', replies = 0, reason = ''`,
+        getOrCreateConversation(app, loc, contactId),
+        loc,
+        now(),
+      );
+    };
+    app.services.waAiOff = (loc: string, contactId: string, reason: string) => db.run('UPDATE wa_ai SET active = 0, reason = ? WHERE location_id = ? AND conversation_id IN (SELECT id FROM conversations WHERE location_id = ? AND contact_id = ?)', reason, loc, loc, contactId);
+
     /** Transcreve os áudios do cliente e grava o texto na mensagem (o time também lê). false = não deu para ouvir. */
     const hear = async (loc: string, pending: any[]) => {
       for (const m of pending) {
@@ -113,12 +127,16 @@ export const waAiModule: Module = {
       const st = row(convId);
       if (!st?.active) return;
       const messages = () => db.all('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at', convId).filter((m) => m.channel === 'whatsapp');
-      const fromTeam = (list: any[]) => list.some((m) => m.direction === 'out' && m.status !== 'draft' && m.created_at > st.since && !String(m.source).startsWith(`${SOURCE} ·`));
+      const conv = conversation(loc, convId);
+      // Fork: só existe na subconta com o "SDR agenda" do funil ligado; nas demais nada muda.
+      const funil = app.services.funilSdr?.(loc, conv.contact_id);
+      // No funil, as mensagens da própria cadência (Workflow) não contam como alguém do time.
+      const automatic = (m: any) => String(m.source).startsWith(`${SOURCE} ·`) || (!!funil && String(m.source).startsWith('Workflow'));
+      const fromTeam = (list: any[]) => list.some((m) => m.direction === 'out' && m.status !== 'draft' && m.created_at > st.since && !automatic(m));
       let list = messages();
       if (fromTeam(list)) return void stop(convId, OFF_BY.team);
       const pending = list.filter((m) => m.direction === 'in' && m.created_at > (st.answered_until || st.since));
       if (!pending.length) return;
-      const conv = conversation(loc, convId);
       const contact = getContact(app, loc, conv.contact_id);
       if (!contact || contact.dnd) return;
       const handoff = (reason: string) => {
@@ -129,25 +147,31 @@ export const waAiModule: Module = {
       if (st.replies >= MAX_REPLIES) return handoff(OFF_BY.limit);
       if (!(await hear(loc, pending))) return handoff('O cliente mandou um áudio e a IA não conseguiu ouvir: escute e responda');
       const text = pending.map((m) => m.body).join('\n');
+      if (funil && ROBOT.test(text)) {
+        await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: funil.robotReply, source: SOURCE });
+        return handoff('Perguntaram se é um robô');
+      }
       if (HUMAN.test(text) || handoffBefore(text, { keywords: [], botReplies: 0, maxReplies: MAX_REPLIES })) return handoff('A pessoa pediu para falar com alguém');
       db.run('UPDATE wa_ai SET answered_until = ? WHERE conversation_id = ?', pending[pending.length - 1].created_at, convId);
 
       let raw: string;
       try {
-        const history = list.map((m) => (String(m.source).startsWith(`${SOURCE} ·`) ? { ...m, source: 'KI-Assistent' } : m));
-        const user = [contactBlock({ first_name: contact.first_name, last_name: contact.last_name }), transcript(history as any[], app.location(loc)?.timezone || 'America/Sao_Paulo', 20), TASK(app.location(loc)!.name)].join('\n\n');
-        raw = (await app.services.aiRun({ locationId: loc, purpose: 'chat_bot', user, schema: BOT_SCHEMA, contactId: contact.id, conversationId: convId })).text;
+        const history = list.map((m) => (automatic(m) ? { ...m, source: 'KI-Assistent' } : m));
+        const user = [contactBlock({ first_name: contact.first_name, last_name: contact.last_name }), transcript(history as any[], app.location(loc)?.timezone || 'America/Sao_Paulo', 20), funil?.task ?? TASK(app.location(loc)!.name)].join('\n\n');
+        raw = (await app.services.aiRun({ locationId: loc, purpose: 'chat_bot', user, schema: funil?.schema ?? BOT_SCHEMA, contactId: contact.id, conversationId: convId })).text;
       } catch (e) {
         return handoff(`IA indisponível: ${(e as Error).message}`);
       }
-      const parsed = parseBotOutput(raw);
+      const answer = funil ? splitBook(raw) : { raw, book: null };
+      const parsed = parseBotOutput(answer.raw);
       if (!parsed.ok) return handoff('A IA devolveu uma resposta inválida');
       if (handoffAfter(parsed.value, 0.4)) return handoff(parsed.value.handoff_reason || 'A IA não teve segurança para responder');
       // Enquanto o modelo escrevia, alguém pode ter desligado o botão ou respondido.
       if (!row(convId)?.active) return;
       list = messages();
       if (fromTeam(list)) return void stop(convId, OFF_BY.team);
-      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: parsed.value.reply, source: SOURCE });
+      const reply = (answer.book && funil?.book(answer.book)) || parsed.value.reply;
+      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: reply, source: SOURCE });
       if (!sent || sent.status === 'failed') return handoff(sent?.error || OFF_BY.send);
       db.run('UPDATE wa_ai SET replies = replies + 1 WHERE conversation_id = ?', convId);
       if (parsed.value.buying_intent && !(contact.tags ?? []).includes(HOT_TAG)) {
