@@ -336,6 +336,7 @@ export const folegoFunilModule: Module = {
         calendars: bookableCalendars(app, loc).map((c) => ({ id: c.id, name: c.name })),
       };
     };
+    app.services.folegoOn = flagOn; // usado pelo WhatsApp por QR (histórico e mensagem apagada)
     const only = (loc: string) => {
       if (!flagOn(loc)) throw new HttpError(404, 'Indisponível nesta subconta');
     };

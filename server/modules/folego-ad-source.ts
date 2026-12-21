@@ -4,6 +4,7 @@ import type { Module } from '../core/app.js';
 import { metaApi } from '../services/ads-meta.js';
 import { META_ADS_VERSION, fetcherOf, loadConnection, metaCreds } from '../services/ads-store.js';
 import { addTags, logActivity } from '../services/contacts.js';
+import { id, now } from '../core/util.js';
 
 export interface AdClick {
   /** ID do anúncio na Meta. */
@@ -14,12 +15,25 @@ export interface AdClick {
 
 const clip = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
 
-/** Mensagem da Evolution (Baileys): o anúncio vem em contextInfo.externalAdReply. Prévia de link comum não conta. */
+/** Procura o contextInfo de anúncio em qualquer embrulho (temporária, visualização única…), sem olhar a mensagem citada. */
+function adContext(node: any, depth = 0): any {
+  if (!node || typeof node !== 'object' || depth > 6) return undefined;
+  if (node.externalAdReply || /^ctwa/i.test(String(node.entryPointConversionSource ?? '')) || /_ads?$/i.test(String(node.conversionSource ?? ''))) return node;
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'quotedMessage' || k === 'key') continue;
+    const found = adContext(v, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Mensagem da Evolution (Baileys): o anúncio vem em contextInfo. Prévia de link comum não conta. */
 export function evolutionAd(data: any): AdClick | undefined {
-  const m = data?.message ?? {};
-  const ctx = [data?.contextInfo, ...Object.values<any>(m).map((x) => x?.contextInfo)].find((c) => c?.externalAdReply);
-  const ad = ctx?.externalAdReply;
-  if (!ad || !(ad.sourceType === 'ad' || ad.ctwaClid || ctx.entryPointConversionSource === 'ctwa_ad')) return undefined;
+  const ctx = adContext({ contextInfo: data?.contextInfo, message: data?.message });
+  if (!ctx) return undefined;
+  const ad = ctx.externalAdReply ?? {};
+  const fromAd = ad.sourceType === 'ad' || !!ad.ctwaClid || /^ctwa/i.test(String(ctx.entryPointConversionSource ?? '')) || /_ads?$/i.test(String(ctx.conversionSource ?? ''));
+  if (!fromAd) return undefined;
   return { adId: clip(ad.sourceId, 40), title: clip(ad.title || ad.body), url: clip(ad.sourceUrl, 500) };
 }
 
@@ -47,8 +61,19 @@ export const folegoAdSourceModule: Module = {
         app.services.attribution?.capture(undefined, loc, contactId, 'ad_message', {
           params: { utm_source: source, utm_medium: 'cpc', utm_campaign: campaign.id || ad.title || ad.adId, utm_content: ad.adId },
         });
-        addTags(app, loc, contactId, ['anúncio']);
         const label = adName || ad.title || ad.adId || 'sem título';
+        const short = label.replace(/\s+/g, ' ').replace(/,/g, ' ').slice(0, 60).trim();
+        addTags(app, loc, contactId, ['anúncio', `anúncio: ${short}`]);
+        // Nota no lead, uma vez por anúncio (a mesma pessoa pode voltar por outro).
+        const note = [
+          '📣 Este lead veio de um anúncio da Meta',
+          `Anúncio: ${label}`,
+          campaign.name ? `Campanha: ${campaign.name}` : '',
+          ad.adId ? `ID do anúncio: ${ad.adId}` : '',
+          ad.url ? `Link: ${ad.url}` : '',
+        ].filter(Boolean).join('\n');
+        if (!app.db.get('SELECT 1 FROM notes WHERE location_id = ? AND contact_id = ? AND body = ?', loc, contactId, note))
+          app.db.insert('notes', { id: id(), location_id: loc, contact_id: contactId, body: note, user_id: null, created_at: now() });
         logActivity(app, loc, contactId, 'ads.message', `Conversa veio do anúncio “${label}”${campaign.name ? ` · campanha “${campaign.name}”` : ''}`);
       } catch (e) {
         console.error('[folego-ad-source]', (e as Error).message);

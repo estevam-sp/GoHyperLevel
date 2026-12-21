@@ -37,8 +37,19 @@ export function ChannelFilter({ value, onChange }: { value: string; onChange: (v
   );
 }
 
-/** Image, audio, video, file or map link of an inbound WhatsApp/Messenger/Instagram message. */
+/** Fork: avisos da própria mensagem (apagada para todos, veio de anúncio) acima da mídia. */
 export function MessageMedia({ m }: { m: any }) {
+  return (
+    <>
+      {m?.folego_ad && <div className="media-link muted">📣 Veio do anúncio: {m.folego_ad}</div>}
+      {m?.deleted_at && <div className="media-link muted">🚫 Apagada para todos no WhatsApp (cópia salva no CRM)</div>}
+      <MessageFile m={m} />
+    </>
+  );
+}
+
+/** Image, audio, video, file or map link of an inbound WhatsApp/Messenger/Instagram message. */
+function MessageFile({ m }: { m: any }) {
   const [broken, setBroken] = useState(false);
   let a: any = m?.meta_media;
   if (typeof a === 'string') {

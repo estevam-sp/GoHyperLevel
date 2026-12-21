@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { FolegoTimezone } from './FolegoTimezone'; // Fork
 import { Icon } from '../icons';
 import { api, dt } from '../api';
-import { useSession } from '../session';
+import { can, useSession } from '../session';
 import { PermissionPicker } from './PermissionPicker';
 import { AiSettings } from './AiAssistant';
 import { MetaSettings } from './MetaChannels';
@@ -906,6 +906,8 @@ export function Settings({ tab: rawTab = 'company' }: { tab?: string }) {
     ['appearance', t('Darstellung')],
     ['account', t('Mein Konto')],
   ];
+  // Fork: sem permissão de configurações a pessoa vê só a própria conta.
+  if (!can(session, 'settings')) return <Account />;
   return (
     <>
       <PageHead title={t('Einstellungen')}>

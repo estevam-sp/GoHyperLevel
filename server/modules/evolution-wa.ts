@@ -35,7 +35,8 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'document';
 export const kindOfMime = (mime: string): MediaKind => (mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document');
 const KIND_LABEL: Record<MediaKind, string> = { image: '📷 Imagem', video: '🎬 Vídeo', audio: '🎤 Áudio', document: '📎 Documento' };
 const TEXT_MAX = 4000;
-const EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'MESSAGES_UPSERT', 'MESSAGES_UPDATE'];
+const EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_DELETE'];
+const HOOK_VERSION = 2; // Fork: números antigos registram o webhook de novo para receber os eventos novos
 const preview = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 140);
 
 interface EvoNumber {
@@ -49,6 +50,7 @@ interface EvoNumber {
   last_error: string | null;
   last_webhook_at: string | null;
   created_at: string;
+  hook_v?: number;
 }
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -141,9 +143,20 @@ export const evolutionWaModule: Module = {
       CREATE INDEX evo_scheduled_contact ON evo_scheduled(location_id, contact_id, status);
       `,
     ],
+    [
+      // Fork Fôlego: mensagem apagada para todos (fica salva, com aviso) e anúncio de origem na própria mensagem.
+      '003-folego-apagada-anuncio',
+      `
+      ALTER TABLE messages ADD COLUMN deleted_at TEXT;
+      ALTER TABLE messages ADD COLUMN folego_ad TEXT;
+      ALTER TABLE evo_numbers ADD COLUMN hook_v INTEGER NOT NULL DEFAULT 0;
+      `,
+    ],
   ],
   register(app) {
     const { db, router } = app;
+    /** Recursos novos (aviso de apagada, histórico) só onde a função `folego_funil` está ligada. */
+    const folego = (loc: string): boolean => !!app.services.folegoOn?.(loc);
     const fetcher = (): FetchLike => app.services.evoFetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
     const baseUrl = () => String(process.env.PGHL_EVOLUTION_URL ?? '').replace(/\/+$/, '');
     const apiKey = () => String(process.env.PGHL_EVOLUTION_KEY ?? '');
@@ -527,6 +540,12 @@ export const evolutionWaModule: Module = {
       }
     };
 
+    /** "Apagar para todos": a mensagem continua no CRM, só ganha a marca. */
+    const markDeleted = (n: EvoNumber, keyId: unknown): number => {
+      if (!keyId || !folego(n.location_id)) return 0;
+      return db.run('UPDATE messages SET deleted_at = ? WHERE location_id = ? AND external_id = ? AND deleted_at IS NULL', now(), n.location_id, `evo:${n.id}:${String(keyId)}`).changes;
+    };
+
     const receive = (n: EvoNumber, data: any, jobs: (() => Promise<void>)[] = []): boolean => {
       const key = data?.key ?? {};
       const fromMe = !!key.fromMe; // enviada pelo próprio número: celular, WhatsApp Web ou o próprio HyperLevel
@@ -535,7 +554,10 @@ export const evolutionWaModule: Module = {
       if (!/^\d{8,20}$/.test(digits)) return false;
       const keyId = String(key.id ?? '');
       if (!keyId) return false;
-      const body = messageText(data?.message);
+      const revoke = data?.message?.protocolMessage;
+      if (revoke && (revoke.type === 'REVOKE' || revoke.type === 0)) return (markDeleted(n, revoke.key?.id), false);
+      const ad = fromMe ? undefined : evolutionAd(data);
+      const body = messageText(data?.message) || (ad ? '📣 Mensagem de anúncio' : '');
       if (!body) return false;
       if (fromMe && (teamEcho.get(echoKey(n.id, digits, body)) ?? 0) > Date.now()) return false;
       const loc = n.location_id;
@@ -551,6 +573,7 @@ export const evolutionWaModule: Module = {
         ? { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'out', subject: '', body, status: 'sent', error: '', source: `celular · ${n.label}`, provider_id: keyId, external_id: externalId, created_at: at }
         : { id: id(), location_id: loc, conversation_id: conversationId, contact_id: contact.id, channel: 'whatsapp', direction: 'in', subject: '', body, status: 'received', error: '', source: `WhatsApp · ${n.label}`, external_id: externalId, created_at: at };
       if (media) msg.meta_media = JSON.stringify({ kind: media.kind, filename: media.name, evo: true });
+      if (ad) msg.folego_ad = ad.title || 'Anúncio da Meta';
       try {
         db.insert('messages', msg);
       } catch (err) {
@@ -570,7 +593,6 @@ export const evolutionWaModule: Module = {
       if (newer) db.run('UPDATE conversations SET unread = unread + 1 WHERE id = ?', conversationId);
       else db.run('UPDATE conversations SET unread = unread + 1, last_message = ?, last_message_at = ? WHERE id = ?', preview(body), msg.created_at, conversationId);
       if (/^\s*(stop|stopp|parar|sair|descadastrar)\s*$/i.test(body)) db.run('UPDATE contacts SET dnd = 1 WHERE id = ?', contact.id);
-      const ad = evolutionAd(data);
       if (ad) jobs.push(async () => void (await app.services.adSource?.(loc, contact.id, ad)));
       const claim = inboundGate(app, { locationId: loc, contactId: contact.id, channel: 'whatsapp' });
       if (claim) return (claim.archive(conversationId, msg.id), true);
@@ -602,10 +624,15 @@ export const evolutionWaModule: Module = {
       const result = { messages: 0, statuses: 0 };
       const jobs: (() => Promise<void>)[] = [];
       try {
-        if (event === 'messages.upsert') {
+        if (event === 'messages.delete') {
+          for (const d of Array.isArray(data) ? data : [data]) if (d) result.statuses += markDeleted(n, d.key?.id ?? d.keyId ?? d.id);
+        } else if (event === 'messages.upsert') {
           for (const d of Array.isArray(data) ? data : [data]) if (d && receive(n, d, jobs)) result.messages++;
         } else if (event === 'messages.update') {
-          for (const d of Array.isArray(data) ? data : [data]) if (d) result.statuses += applyUpdate(n, d);
+          for (const d of Array.isArray(data) ? data : [data]) {
+            if (!d) continue;
+            result.statuses += String(d.status).toUpperCase() === 'DELETED' ? markDeleted(n, d.keyId ?? d.key?.id) : applyUpdate(n, d);
+          }
         } else if (event === 'connection.update') {
           const state = String(data?.state ?? '').toLowerCase();
           if (state === 'open') setStatus(n.id, 'open', String(data?.wuid ?? data?.ownerJid ?? ctx.body?.sender ?? '').split('@')[0].replace(/\D/g, ''));
@@ -619,6 +646,89 @@ export const evolutionWaModule: Module = {
       }
       for (const j of jobs) await j();
       return { ok: true, ...result };
+    });
+
+    // --- Fork: histórico e webhook ------------------------------------------------------------
+    /** Pede à Evolution que sincronize o histórico na próxima leitura do QR code. */
+    const askHistory = (n: EvoNumber) =>
+      evo('POST', `/settings/set/${n.instance}`, { rejectCall: false, msgCall: '', groupsIgnore: true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true }).catch(() => undefined);
+
+    app.onTick(async () => {
+      if (!enabled()) return;
+      for (const n of db.all<EvoNumber>(`SELECT * FROM evo_numbers WHERE hook_v < ? AND status = 'open'`, HOOK_VERSION)) {
+        if (!folego(n.location_id)) continue;
+        try {
+          await evo('POST', `/webhook/set/${n.instance}`, { webhook: webhookConfig(n) });
+          db.run('UPDATE evo_numbers SET hook_v = ? WHERE id = ?', HOOK_VERSION, n.id);
+        } catch (e) {
+          noteError(n.id, `Webhook não atualizado: ${(e as Error).message}`);
+        }
+      }
+    });
+
+    /**
+     * Traz as conversas que a Evolution guardou. Entra em silêncio: sem evento, sem "não lida", sem automação e sem IA.
+     * Mídia antiga aparece só como rótulo.
+     */
+    const importHistory = async (n: EvoNumber, days: number, createContacts: boolean) => {
+      const loc = n.location_id;
+      const since = Date.now() - days * 86_400_000;
+      const touched = new Set<string>();
+      let imported = 0;
+      let found = 0;
+      let created = 0;
+      let more = false;
+      for (let page = 1; page <= 50; page++) {
+        const r = await evo<any>('POST', `/chat/findMessages/${n.instance}`, { where: {}, page, offset: 100 }, 60_000);
+        const records: any[] = Array.isArray(r) ? r : (r?.messages?.records ?? []);
+        if (!records.length) break;
+        found += records.length;
+        let recent = 0;
+        db.tx(() => {
+          for (const data of records) {
+            const key = data?.key ?? {};
+            const jid = String(key.remoteJid ?? '');
+            if (jid.endsWith('@g.us') || jid.includes('status@broadcast')) continue;
+            const digits = jidNumber(key);
+            const keyId = String(key.id ?? '');
+            const body = messageText(data?.message);
+            const at = Number(data?.messageTimestamp) * 1000;
+            if (!/^\d{8,20}$/.test(digits) || !keyId || !body || !at || at < since) continue;
+            recent++;
+            const externalId = `evo:${n.id}:${keyId}`;
+            if (db.get('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId)) continue;
+            const phone = normalizePhone(`+${digits}`);
+            let c = db.get<{ id: string }>('SELECT id FROM contacts WHERE location_id = ? AND phone = ?', loc, phone);
+            if (!c) {
+              if (!createContacts) continue;
+              c = upsertContact(app, loc, { phone, name: key.fromMe ? undefined : String(data?.pushName ?? '').slice(0, 120) || undefined }, { source: 'WhatsApp', tags: ['whatsapp'], quiet: true }).contact;
+              created++;
+            }
+            const conversationId = getOrCreateConversation(app, loc, c.id);
+            db.insert('messages', { id: id(), location_id: loc, conversation_id: conversationId, contact_id: c.id, channel: 'whatsapp', direction: key.fromMe ? 'out' : 'in', subject: '', body, status: key.fromMe ? 'sent' : 'received', error: '', source: `histórico · ${n.label}`, external_id: externalId, created_at: new Date(at).toISOString() });
+            db.run('INSERT OR IGNORE INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?)', loc, c.id, n.id, now());
+            touched.add(conversationId);
+            imported++;
+          }
+        });
+        // Vem da mais nova para a mais antiga: uma página inteira fora do período encerra.
+        const pages = Number(r?.messages?.pages ?? 0);
+        const oldest = Math.max(...records.map((x) => Number(x?.messageTimestamp) * 1000 || 0));
+        if ((!recent && oldest < since) || (pages && page >= pages)) break;
+        if (page === 50) more = true;
+      }
+      for (const conv of touched) {
+        const last = db.get<{ body: string; created_at: string }>('SELECT body, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1', conv);
+        if (last) db.run('UPDATE conversations SET last_message = ?, last_message_at = ? WHERE id = ?', preview(last.body), last.created_at, conv);
+      }
+      return { found, imported, contacts: created, conversations: touched.size, more };
+    };
+
+    router.post('/api/settings/evolution/numbers/:id/history', 'location', async (ctx) => {
+      if (!folego(ctx.locationId)) throw notFound('Indisponível nesta subconta');
+      const n = need(ctx, ctx.params.id);
+      const days = Math.min(365, Math.max(1, Math.round(Number(ctx.body.days) || 90)));
+      return importHistory(n, days, ctx.body.create_contacts === true);
     });
 
     // --- configurações (Configurações → Canais) --------------------------------------------
@@ -654,7 +764,7 @@ export const evolutionWaModule: Module = {
       },
     ];
 
-    router.get('/api/settings/evolution', 'location', (ctx) => ({ enabled: enabled(), max_numbers: MAX_NUMBERS, numbers: numbersOf(ctx.locationId).map(numberOut) }));
+    router.get('/api/settings/evolution', 'location', (ctx) => ({ enabled: enabled(), history: folego(ctx.locationId), max_numbers: MAX_NUMBERS, numbers: numbersOf(ctx.locationId).map(numberOut) }));
 
     router.post('/api/settings/evolution/numbers', 'location', async (ctx) => {
       if (!enabled()) throw bad('Evolution API não configurada no servidor (PGHL_EVOLUTION_URL e PGHL_EVOLUTION_KEY)');
@@ -664,7 +774,8 @@ export const evolutionWaModule: Module = {
       const n: EvoNumber = { id: nid, location_id: ctx.locationId, label, instance: `hl-${nid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`, secret: token(24), phone: '', status: 'new', last_error: null, last_webhook_at: null, created_at: now() };
       // Primeiro a instância na Evolution; só então a linha local (sem número órfão se a Evolution recusar).
       await evo('POST', '/instance/create', { instanceName: n.instance, qrcode: true, integration: 'WHATSAPP-BAILEYS', rejectCall: false, groupsIgnore: true, readMessages: false, webhook: webhookConfig(n) });
-      db.insert('evo_numbers', n);
+      db.insert('evo_numbers', { ...n, hook_v: HOOK_VERSION });
+      if (folego(ctx.locationId)) await askHistory(n);
       return numberOut(n);
     });
 
@@ -681,6 +792,7 @@ export const evolutionWaModule: Module = {
         setStatus(n.id, 'open');
         return { status: 'open' };
       }
+      if (folego(ctx.locationId)) await askHistory(n);
       const phone = String(ctx.query.get('phone') ?? '').replace(/\D/g, '');
       const connect = () => evo<any>('GET', `/instance/connect/${n.instance}${phone ? `?number=${phone}` : ''}`);
       let r: any;

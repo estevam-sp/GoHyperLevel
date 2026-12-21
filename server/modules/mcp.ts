@@ -937,12 +937,20 @@ export const mcpModule: Module = {
         return runIt(t.run);
       };
 
+      // Fork: instalação em português → o Claude recebe as instruções (e a ordem de responder) em pt-BR.
+      const ptConnector = () => process.env.PGHL_DEFAULT_LOOK === 'folego' || !!db.get(`SELECT 1 FROM users WHERE role = 'admin' AND lang = 'pt'`);
+      const ptInstructions = (short: boolean, only: string) =>
+        `Responda sempre em português do Brasil, mesmo que nomes e descrições das ferramentas estejam em alemão ou inglês. Nunca cite "HyperLevel": chame o sistema de "${app.services.brandName?.() ?? 'CRM'}". ` +
+        (short ? 'Modo compacto: encontre a ferramenta com ghl_search (palavras-chave) e execute com ghl_execute {tool, arguments}. ' : '') +
+        (only ? `Esta conexão acessa só a subconta ${only}. ` : 'Cada cliente é uma subconta (location_id). ') +
+        'Comece por ghl_list_projects. Ferramentas que gravam agem na hora e ficam registradas; antes de enviar, apagar ou cobrar, confirme com o usuário. Posts de redes sociais nascem como rascunho; ghl_send_message envia de verdade.';
+
       const discover = () =>
         complete({
           supportedVersions: SUPPORTED_VERSIONS,
           capabilities: { tools: { listChanged: false }, resources: {}, extensions: { [EXT.skills]: {}, [EXT.tasks]: {}, [EXT.files]: { upload: {} } } },
           _meta: { [META.serverInfo]: { name: 'gohigh', title: app.services.brandName?.() ?? 'HyperLevel', version: APP_VERSION } },
-          instructions:
+          instructions: ptConnector() ? ptInstructions(false, '') :
             'HyperLevel-CRM: Jedes Projekt ist ein Sub-Account (location_id) – starte mit ghl_list_projects. Die Skills (hyperlevel-basics u. a.) erklären die Abläufe. Schreibende Tools wirken sofort und landen im Protokoll; vor Senden, Löschen und Bezahlen fragt der Server nach.',
           ttlMs: 3_600_000,
           cacheScope: 'public',
@@ -970,7 +978,7 @@ export const mcpModule: Module = {
                 protocolVersion: PROTOCOL_VERSIONS.includes(wanted) ? wanted : PROTOCOL_VERSIONS[0],
                 capabilities: { tools: { listChanged: false }, resources: {}, extensions: { [EXT.skills]: {} } },
                 serverInfo: { name: 'gohigh', title: app.services.brandName?.() ?? 'HyperLevel', version: APP_VERSION },
-                instructions:
+                instructions: ptConnector() ? ptInstructions(compact, c.agency ? '' : String(c.locationId)) :
                   (compact ? 'Kompaktmodus: Finde das passende Werkzeug mit ghl_search (Stichworte, z. B. „Kontakt anlegen“) und führe es mit ghl_execute {tool, arguments} aus. ' : '') +
                   (c.agency
                     ? 'Agentur-CRM: Jedes Projekt ist ein Sub-Account (location_id). Starte mit ghl_list_projects. Schreibende Tools wirken sofort und landen im Protokoll. Social-Posts standardmäßig als Entwurf anlegen; ghl_send_message verschickt echt.'

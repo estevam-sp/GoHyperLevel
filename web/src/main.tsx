@@ -217,7 +217,7 @@ const NAV: (['group', string] | NavItem)[] = [
   ['umzug', 'umzug', 'Umzug', 'settings'],
   ['academy', 'academy', 'Akademie', '*'],
   ['trash', 'trash', 'Papierkorb', '*'],
-  ['connections', 'apps', 'Verbindungen', 'channels'], // Fork
+  ['connections', 'apps', 'Verbindungen', '*'], // Fork: todos veem (cada um conecta o próprio Google)
   ['members', 'hr', 'Team', 'team'], // Fork
   ['settings', 'settings', 'Einstellungen', 'settings'],
 ];
@@ -304,7 +304,8 @@ function Page({ route, session }: { route: string[]; session: Session }) {
   // The agency lands on the overview of all projects (an admin with one company of their own on its dashboard); everyone else in their project.
   const page = p ?? (session.user.role === 'admin' ? adminHome(session.locations) : can(session, 'dashboard') ? 'dashboard' : visible[0]?.[0] ?? 'settings');
   const entry = NAV.find((n) => n[0] === page && n[0] !== 'group');
-  if (entry && !can(session, entry[3]!)) return session.saas?.blocked?.includes(entry[3]!) ? <PlanLocked /> : <p>{t('Kein Zugriff auf diesen Bereich.')}</p>;
+  // Fork: cada pessoa acessa a própria conta (senha, idioma, Google Agenda), mesmo sem acesso às configurações.
+  if (entry && !(page === 'settings' && id === 'account') && !can(session, entry[3]!)) return session.saas?.blocked?.includes(entry[3]!) ? <PlanLocked /> : <p>{t('Kein Zugriff auf diesen Bereich.')}</p>;
   switch (page) {
     case 'agency':
       return session.user.role === 'admin' ? <Agency tab={id} /> : <p>{t('Nur für die Agentur.')}</p>;

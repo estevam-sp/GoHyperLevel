@@ -12,7 +12,8 @@ import { readAsDataUrl } from './EvolutionComposer';
  */
 
 type Num = { id: string; label: string; phone: string; status: 'new' | 'connecting' | 'open' | 'close'; last_error: string | null; last_webhook_at: string | null };
-type Info = { enabled: boolean; max_numbers: number; numbers: Num[] };
+type Info = { enabled: boolean; history?: boolean; max_numbers: number; numbers: Num[] };
+type Imported = { found: number; imported: number; contacts: number; conversations: number; more: boolean };
 
 const STATUS: Record<Num['status'], { text: string; tone: 'gray' | 'green' | 'yellow' | 'red' }> = {
   new: { text: 'Aguardando QR code', tone: 'gray' },
@@ -175,6 +176,46 @@ function MediaLibrary() {
   );
 }
 
+/** Traz para o CRM as conversas antigas que a Evolution guardou. Não dispara automações nem IA. */
+function History({ numbers }: { numbers: Num[] }) {
+  const [create, setCreate] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [result, setResult] = useState('');
+  const run = async (n: Num) => {
+    setBusy(n.id);
+    setResult('');
+    try {
+      const r = await act(() => api.post<Imported>(`/api/settings/evolution/numbers/${n.id}/history`, { days: 90, create_contacts: create }));
+      if (!r) return;
+      setResult(
+        r.found === 0
+          ? 'A Evolution não tem histórico guardado deste número. Desconecte, conecte de novo pelo QR code, espere alguns minutos e importe outra vez.'
+          : `${r.imported} mensagens importadas em ${r.conversations} conversas (${r.contacts} contatos novos).${r.more ? ' Há mais histórico do que o limite por importação.' : ''}`,
+      );
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <div style={{ marginTop: 20 }}>
+      <h3 style={{ margin: 0 }}>Conversas antigas (últimos 90 dias)</h3>
+      <p className="muted small">Entram em silêncio: sem notificação, automação ou IA. Fotos e áudios antigos aparecem só como aviso.</p>
+      <label className="row small" style={{ gap: 8 }}>
+        <input type="checkbox" checked={create} onChange={(e) => setCreate(e.target.checked)} />
+        Criar contato para quem ainda não está no CRM (inclui contatos pessoais do aparelho)
+      </label>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        {numbers.map((n) => (
+          <button key={n.id} className="btn small secondary" disabled={!!busy} onClick={() => run(n)}>
+            {busy === n.id ? 'Importando…' : `Importar de “${n.label}”`}
+          </button>
+        ))}
+      </div>
+      {result && <p className="small">{result}</p>}
+    </div>
+  );
+}
+
 export function EvolutionNumbersCard() {
   const info = useLoad(() => api.get<Info>('/api/settings/evolution').catch(() => null), []);
   const [name, setName] = useState('');
@@ -269,6 +310,7 @@ export function EvolutionNumbersCard() {
               </button>
             </div>
           )}
+          {info.data.history && numbers.some((n) => n.status === 'open') && <History numbers={numbers.filter((n) => n.status === 'open')} />}
           <MediaLibrary />
         </>
       )}
