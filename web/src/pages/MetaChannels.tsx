@@ -6,10 +6,11 @@ import { MoreFields, ProOnly } from '../areas/fields';
 import { ChannelIcon, TemplatePreview, TemplateSlots } from './MetaInbox';
 import { SignupLink } from '../referrals';
 import { FolegoMetaPicker } from './FolegoMetaPicker'; // Fork Fôlego
+import { FolegoWhatsAppSignup } from './FolegoWhatsAppSignup'; // Fork Fôlego
 
 /** Einstellungen → Kanäle: WhatsApp Business, Facebook Messenger and Instagram Direct (Meta). */
 
-type Result = { ok: boolean; info?: string; error?: string };
+type Result = { ok: boolean; info?: string; error?: string; reconnect?: boolean };
 const EMPTY_FORM = { wa_phone_number_id: '', wa_business_account_id: '', wa_token: '', page_id: '', page_token: '', ig_account_id: '', app_secret: '', api_version: 'v21.0' };
 
 function ResultLine({ r }: { r?: Result }) {
@@ -52,6 +53,14 @@ export function MetaSettings() {
       }
     }
     setBusy('');
+  };
+  // Fork: depois do Embedded Signup o servidor já gravou tudo; só confere a conexão (nome, número e qualidade) sem regravar o formulário.
+  const connected = async () => {
+    const r = await act(() => api.post('/api/settings/meta/test'));
+    if (r) {
+      setResults(r.results);
+      if (r.settings) s.setData(r.settings);
+    }
   };
   const disconnect = async (which: 'whatsapp' | 'page') => {
     if (!confirmAsk(which === 'whatsapp' ? 'WhatsApp trennen? Bisherige Nachrichten bleiben erhalten.' : 'Messenger und Instagram trennen? Bisherige Nachrichten bleiben erhalten.')) return;
@@ -103,6 +112,7 @@ export function MetaSettings() {
             {status(d.whatsapp.configured, d.whatsapp.display_phone || undefined)}
           </h2>
           {d.whatsapp.verified_name && <p className="muted small">Anzeigename: {d.whatsapp.verified_name}</p>}
+          <FolegoWhatsAppSignup reconnect={results.whatsapp?.reconnect} onDone={connected} />
           <Field label="Telefonnummer-ID" hint="WhatsApp → API-Einrichtung: „Phone number ID“ (nicht die Telefonnummer selbst)">
             <Input value={f.wa_phone_number_id} onChange={(v) => set({ wa_phone_number_id: v })} placeholder="z. B. 106540352242922" inputMode="numeric" />
           </Field>

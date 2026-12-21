@@ -829,12 +829,14 @@ export const metaChannelsModule: Module = {
     /** "Verbindung testen": reads the number and every page and Instagram account with the stored tokens. */
     router.post('/api/settings/meta/test', 'location', async (ctx) => {
       const a = ensureAccount(ctx.locationId);
-      const res: Record<string, { ok: boolean; info?: string; error?: string }> = {};
+      const res: Record<string, { ok: boolean; info?: string; error?: string; reconnect?: boolean }> = {};
       const attempt = async (key: string, fn: () => Promise<string>) => {
         try {
           res[key] = { ok: true, info: await fn() };
         } catch (e) {
-          res[key] = { ok: false, error: (e as Error).message };
+          // Fork: token vencido ou acesso revogado (código 190 / HTTP 401) → a tela mostra "reconectar".
+          const dead = e instanceof MetaApiError && (e.code === 190 || e.status === 401);
+          res[key] = { ok: false, error: (e as Error).message, ...(dead ? { reconnect: true } : {}) };
         }
       };
       if (configured(a, 'whatsapp')) {
@@ -874,23 +876,34 @@ export const metaChannelsModule: Module = {
       return { results: res, settings: out(account(ctx.locationId)!) };
     });
 
+    const subscribeWhatsApp = async (a: Account): Promise<{ ok: boolean; info?: string; error?: string }> => {
+      const url = `${app.baseUrl()}/hooks/meta/${a.location_id}`;
+      if (!a.wa_business_account_id) return { ok: false, error: 'WhatsApp-Business-Konto-ID fehlt' };
+      if (!url.startsWith('https://')) return { ok: false, error: 'Braucht eine öffentliche https-Adresse (PGHL_BASE_URL)' };
+      try {
+        await graph(a, 'whatsapp', 'POST', `${a.wa_business_account_id}/subscribed_apps`, { override_callback_uri: url, verify_token: a.verify_token });
+        return { ok: true, info: 'App abonniert, Webhook-Adresse gesetzt' };
+      } catch (e) {
+        return { ok: false, error: (e as Error).message };
+      }
+    };
+    // Fork: usado por folego-meta-embedded.ts (Embedded Signup do WhatsApp) para gravar a conexão e assinar o webhook.
+    app.services.metaSaveWhatsApp = (loc: string, v: { phone_number_id: string; business_account_id: string; token: string; app_secret?: string }) => {
+      const a = ensureAccount(loc);
+      const secret = !a.app_secret && v.app_secret ? sealSecret(app, v.app_secret) : a.app_secret;
+      db.run(
+        `UPDATE meta_accounts SET wa_phone_number_id = ?, wa_business_account_id = ?, wa_token = ?, wa_display_phone = '', wa_verified_name = '', app_secret = ?, last_error = NULL, updated_at = ? WHERE location_id = ?`,
+        v.phone_number_id, v.business_account_id, sealSecret(app, v.token), secret, now(), loc,
+      );
+      tplCache.delete(loc);
+      return subscribeWhatsApp(account(loc)!);
+    };
+
     /** Subscribes the app to the WhatsApp account (with this sub-account's webhook address) and every Facebook page. */
     router.post('/api/settings/meta/subscribe', 'location', async (ctx) => {
       const a = ensureAccount(ctx.locationId);
       const res: Record<string, { ok: boolean; info?: string; error?: string }> = {};
-      const url = `${app.baseUrl()}/hooks/meta/${a.location_id}`;
-      if (configured(a, 'whatsapp')) {
-        if (!a.wa_business_account_id) res.whatsapp = { ok: false, error: 'WhatsApp-Business-Konto-ID fehlt' };
-        else if (!url.startsWith('https://')) res.whatsapp = { ok: false, error: 'Braucht eine öffentliche https-Adresse (PGHL_BASE_URL)' };
-        else {
-          try {
-            await graph(a, 'whatsapp', 'POST', `${a.wa_business_account_id}/subscribed_apps`, { override_callback_uri: url, verify_token: a.verify_token });
-            res.whatsapp = { ok: true, info: 'App abonniert, Webhook-Adresse gesetzt' };
-          } catch (e) {
-            res.whatsapp = { ok: false, error: (e as Error).message };
-          }
-        }
-      }
+      if (configured(a, 'whatsapp')) res.whatsapp = await subscribeWhatsApp(a);
       let n = 0;
       for (const p of pagesOf(a.location_id).filter((x) => pageOk(x, 'messenger'))) {
         const key = `messenger${n++ ? `:${p.page_id}` : ''}`;

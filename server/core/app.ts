@@ -629,6 +629,6 @@ const cspList = (v: unknown) =>
 /** Content-Security-Policy of the admin app; only plain https/wss origins from modules are added. */
 export function contentSecurityPolicy(app: App): string {
   const extra = app.services.cspExtra ?? {};
-  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * data: blob:; connect-src 'self'${cspList(extra.connect)}; frame-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
+  return `default-src 'self'; script-src 'self'${cspList(extra.script)}; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * data: blob:; connect-src 'self'${cspList(extra.connect)}; frame-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 }
 
