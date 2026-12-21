@@ -48,3 +48,24 @@ describe('páginas públicas da agenda', () => {
     expect(await (await t.api.raw(`/book/manage/${a.manage_token}`, {})).text()).toContain('Termin absagen');
   });
 });
+
+describe('cliques e datas', () => {
+  it('registra o clique na sala e em remarcar, ignora robô, e manda a data em português', async () => {
+    flag('all');
+    const a = await book('d@example.com', 120);
+    t.app.db.run(`UPDATE appointments SET meeting_url = 'https://meet.google.com/abc-defg-hij' WHERE id = ?`, a.id);
+    const vars = t.app.services.folegoApptVars!(t.api.location, a);
+    expect(vars.meeting_url).toContain(`/book/sala/${a.manage_token}`);
+    expect(vars.start_at).toContain('horário de Brasília');
+    const open = (path: string, ua: string) => t.api.raw(path, { redirect: 'manual', headers: { 'user-agent': ua } });
+    const acts = (type: string) => t.app.db.get<any>('SELECT COUNT(*) AS n FROM activities WHERE contact_id = ? AND type = ?', a.contact_id, type).n;
+    await open(`/book/sala/${a.manage_token}`, 'WhatsApp/2.23');
+    expect(acts('appointment.room_clicked')).toBe(0);
+    const r = await open(`/book/sala/${a.manage_token}`, 'Mozilla/5.0 (iPhone)');
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toBe('https://meet.google.com/abc-defg-hij');
+    await open(`/book/manage/${a.manage_token}`, 'Mozilla/5.0 (iPhone)');
+    expect(acts('appointment.room_clicked')).toBe(1);
+    expect(acts('appointment.manage_clicked')).toBe(1);
+  });
+});

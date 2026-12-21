@@ -9,7 +9,7 @@ import { addTags, contactVars, getContact, logActivity, upsertContact } from '..
 import { notifyTeam, sendToContact } from '../services/messaging.js';
 import { createOpportunity } from '../services/opportunities.js';
 import { limitBlocks, normalizeBookingSettings, todayOf, windowsFor } from '../services/booking-rules.js';
-import { emPortugues, fusoBr, paginaPt, ptLigado, quando } from '../services/folego-textos.js'; // Fork
+import { emPortugues, fusoBr, paginaPt, ptLigado, quando, salaUrl } from '../services/folego-textos.js'; // Fork
 
 export type Availability = Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string][]>>;
 
@@ -131,8 +131,9 @@ export function apptVars(app: App, appt: any, cal: CalendarRow) {
       manage_url: `${app.baseUrl()}/book/manage/${appt.manage_token}`,
       // Team calendars (modules/teamcal*.ts): who hosts, and the video link made for this appointment.
       ...(app.services.teamcalVars?.(appt) ?? {}),
+      ...(app.services.folegoApptVars?.(cal.location_id, appt) ?? {}), // Fork
     },
-    calendar: { ...cal, meeting_location: appt.meeting_url || cal.settings.meeting_location ? `${ptLigado(app, cal.location_id) ? 'Local/Link' : 'Ort/Link'}: ${appt.meeting_url || cal.settings.meeting_location}` : '' },
+    calendar: { ...cal, meeting_location: appt.meeting_url || cal.settings.meeting_location ? `${ptLigado(app, cal.location_id) ? 'Local/Link' : 'Ort/Link'}: ${(ptLigado(app, cal.location_id) && salaUrl(app, appt)) || appt.meeting_url || cal.settings.meeting_location}` : '' },
     location: loc,
   };
 }
@@ -580,6 +581,7 @@ export const calendarsModule: Module = {
       const a = db.get('SELECT * FROM appointments WHERE manage_token = ?', ctx.params.token);
       if (!a) return html(messagePage('Nicht gefunden', 'Diesen Termin gibt es nicht.'), 404);
       const cal = parseJson(db.get<CalendarRow>('SELECT * FROM calendars WHERE id = ?', a.calendar_id)!, ['availability', 'settings']);
+      app.services.folegoClick?.(a, ctx); // Fork: registra quem abriu
       // Cancel and reschedule with the calendar's rules (modules/teamcal-public.ts).
       const manage = app.services.teamcalManagePage?.(a, cal, ctx) as string | undefined;
       if (manage) return html(manage);

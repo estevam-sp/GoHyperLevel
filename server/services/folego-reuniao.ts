@@ -1,6 +1,7 @@
 // Fork Fôlego: depois de marcar a reunião (briefing, seções 5 e 6): sala do Meet, convite, grupo de WhatsApp, lembretes e no-show.
 // Só roda com a flag "folego_funil", cadência e "Pós-agendamento" ligados. Tudo é guiado pelo horário atual da reunião:
 // remarcar no CRM recalcula os lembretes sozinho.
+import { salaUrl } from './folego-textos.js';
 import type { App } from '../core/app.js';
 import { addDaysYmd, hmInTz, ymdInTz, zonedToUtc } from '../core/time.js';
 import { addTags, getContact } from './contacts.js';
@@ -53,11 +54,11 @@ export function registerReuniao(app: App, h: Helpers) {
   const patch = (apptId: string, set: string, ...v: any[]) => db.run(`UPDATE funil_meetings SET ${set} WHERE appointment_id = ?`, ...v, apptId);
 
   const vars = (loc: string, contact: any, appt: any, tz: string, extra: Record<string, string> = {}) =>
-    fillText(extra.__text, contact, { atendente: h.atendente(loc), minha_empresa: h.company(loc), quando: dataBr(appt.start_at, tz), hora: hmInTz(new Date(appt.start_at), tz), link: appt.meeting_url || '', ...extra });
+    fillText(extra.__text, contact, { atendente: h.atendente(loc), minha_empresa: h.company(loc), quando: dataBr(appt.start_at, tz), hora: hmInTz(new Date(appt.start_at), tz), link: salaUrl(app, appt), ...extra });
   /** Linhas que dependem de um dado que não existe (link, grupo) somem em vez de sair vazias. */
   const render = (loc: string, key: string, contact: any, appt: any, tz: string, extra: Record<string, string> = {}) => {
     const raw = h.text(loc, key);
-    const have: Record<string, string> = { link: appt.meeting_url || '', ...extra };
+    const have: Record<string, string> = { link: salaUrl(app, appt), ...extra };
     const lines = raw.split('\n').filter((l) => !['link', 'grupo', 'opcoes'].some((k) => l.includes(`{${k}}`) && !have[k]));
     return vars(loc, contact, appt, tz, { ...extra, __text: lines.join('\n').trim() });
   };
@@ -157,7 +158,7 @@ export function registerReuniao(app: App, h: Helpers) {
         const link = moved ? '' : await ensureGroup(loc, contact, appt, tz);
         await h.send(loc, contact, render(loc, moved ? 'moved' : 'invite', contact, appt, tz));
         if (link) await h.send(loc, contact, render(loc, 'groupmsg', contact, appt, tz, { grupo: link }));
-        await h.email(loc, contact.id, moved ? 'email_moved' : 'email_invite', { quando: dataBr(appt.start_at, tz), link: appt.meeting_url || '' }).catch(() => {});
+        await h.email(loc, contact.id, moved ? 'email_moved' : 'email_invite', { quando: dataBr(appt.start_at, tz), link: salaUrl(app, appt) }).catch(() => {});
         if (!moved) await h.notify(loc, `📅 Convite enviado para ${h.who(contact)} – ${dataBr(appt.start_at, tz)}${appt.meeting_url ? `\n${appt.meeting_url}` : ''}`);
       });
       const ymd = ymdInTz(start, tz);

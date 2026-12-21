@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { App, Module } from '../core/app.js';
-import { HttpError, bad, html, str } from '../core/http.js';
+import { HttpError, bad, html, redirect, str } from '../core/http.js';
 import { hmInTz, localDayStart, weekdayKey, ymdInTz } from '../core/time.js';
 import { id, now } from '../core/util.js';
 import { getContact, logActivity, upsertContact } from '../services/contacts.js';
@@ -20,6 +20,7 @@ import { bookableCalendars } from '../services/ai-booking.js';
 import { ROBOT, cleanSdr, dataBr, defaultSdr, sdrFor, splitBook, suggestProofs, type SdrConfig } from '../services/folego-sdr.js';
 import { createVideo, moveVideo, removeVideo } from '../services/teamcal-video.js';
 import { quizPage } from '../services/folego-quiz.js';
+import { fusoBr, quando, salaUrl } from '../services/folego-textos.js';
 
 const TEAM_STEP = 'folego_team_notify';
 const AI_STEP = 'folego_ai_on';
@@ -340,6 +341,43 @@ export const folegoFunilModule: Module = {
     const only = (loc: string) => {
       if (!flagOn(loc)) throw new HttpError(404, 'Indisponível nesta subconta');
     };
+    // --- links da reunião: datas em português e cliques no histórico -------------------------
+    const robo = /bot|crawl|spider|preview|scan|whatsapp|facebookexternalhit|googleimageproxy|headless/i;
+    const clicou = (a: any, ctx: any, type: string, summary: string) => {
+      if (!a.contact_id || !flagOn(a.location_id) || ctx.req.method === 'HEAD' || robo.test(String(ctx.req.headers['user-agent'] ?? ''))) return;
+      const recent = new Date(Date.now() - 10 * 60_000).toISOString();
+      if (db.get('SELECT 1 FROM activities WHERE contact_id = ? AND type = ? AND created_at > ?', a.contact_id, type, recent)) return;
+      logActivity(app, a.location_id, a.contact_id, type, summary, { appointmentId: a.id });
+    };
+    app.services.folegoClick = (a: any, ctx: any) => clicou(a, ctx, 'appointment.manage_clicked', 'Abriu o link de remarcar/cancelar a reunião');
+    app.services.folegoApptVars = (loc: string, appt: any): Record<string, string> => {
+      if (!appt?.id || !flagOn(loc)) return {};
+      const row = db.get('SELECT * FROM appointments WHERE id = ? AND location_id = ?', appt.id, loc);
+      if (!row) return {};
+      const cal = db.get('SELECT * FROM calendars WHERE id = ?', row.calendar_id);
+      const tz = fusoBr(app, loc, cal?.timezone || tzOf(loc));
+      const fmt = (at: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { ...o, timeZone: tz }).format(new Date(at));
+      const link = salaUrl(app, row);
+      return {
+        quando: quando(row.start_at, tz),
+        data: fmt(row.start_at, { weekday: 'long', day: '2-digit', month: '2-digit' }),
+        hora: fmt(row.start_at, { hour: '2-digit', minute: '2-digit' }),
+        start_iso: row.start_at,
+        start_at: quando(row.start_at, tz),
+        end_at: quando(row.end_at, tz),
+        start_text: quando(row.start_at, tz),
+        manage_url: `${app.baseUrl()}/book/manage/${row.manage_token}`,
+        meeting_url: link,
+      };
+    };
+    router.get('/book/sala/:token', 'public', (ctx) => {
+      const a = db.get('SELECT * FROM appointments WHERE manage_token = ?', ctx.params.token);
+      const cal = a ? db.get('SELECT settings FROM calendars WHERE id = ?', a.calendar_id) : null;
+      const url = a?.meeting_url || JSON.parse(cal?.settings || '{}').meeting_location || '';
+      if (!a || !/^https?:\/\//i.test(url)) return redirect(a ? `${app.baseUrl()}/book/manage/${a.manage_token}` : app.baseUrl());
+      clicou(a, ctx, 'appointment.room_clicked', 'Clicou no link da sala da reunião');
+      return redirect(url);
+    });
     // Reunião online: cria o evento com Google Meet na agenda Google de quem está marcando.
     router.get('/api/folego-funil/google', 'location', (ctx) => {
       only(ctx.locationId);

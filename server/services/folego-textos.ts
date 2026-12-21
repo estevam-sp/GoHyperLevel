@@ -99,3 +99,7 @@ const PAGINA: [string, string][] = [
 ];
 export const paginaPt = (app: App, locationId: string, page: string): string =>
   ptLigado(app, locationId) ? PAGINA.reduce((s, [de, pt]) => s.split(de).join(pt), page) : page;
+
+/** Link da sala que passa pelo CRM, para registrar o clique no histórico do contato. */
+export const salaUrl = (app: App, appt: { meeting_url?: string | null; manage_token?: string | null }): string =>
+  appt.meeting_url && appt.manage_token ? `${app.baseUrl()}/book/sala/${appt.manage_token}` : appt.meeting_url || '';

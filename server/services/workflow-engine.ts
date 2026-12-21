@@ -436,7 +436,8 @@ function varsFor(app: App, run: RunState, contactOverride?: Record<string, any>)
     contact: contactVars(contact as any),
     location: app.location(run.location_id),
     event,
-    appointment: event.appointment,
+    // Fork: datas em português e link da sala rastreado (só com a função ligada).
+    appointment: event.appointment ? { ...event.appointment, ...app.services.folegoApptVars?.(run.location_id, event.appointment) } : event.appointment,
     opportunity: event.opportunity,
     answers: event.answers,
     message: event.message,

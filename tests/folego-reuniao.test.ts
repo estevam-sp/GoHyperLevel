@@ -81,7 +81,7 @@ describe('depois de marcar a reunião', () => {
     await tick(new Date());
     expect(row().meeting_url).toBe('https://meet.google.com/abc-defg-hij');
     expect(calls.some((c) => c.includes('/group/create/'))).toBe(true);
-    expect(lead()[0]).toContain('https://meet.google.com/abc-defg-hij');
+    expect(lead()[0]).toContain('/book/sala/' + row().manage_token);
     expect(lead()[0]).toContain('Quem decide');
     expect(lead().some((m) => m.includes('chat.whatsapp.com/ABC123'))).toBe(true);
     expect(owner().join('\n')).toContain('Convite enviado');
@@ -148,7 +148,7 @@ describe('depois de marcar a reunião', () => {
     await tick(new Date());
     expect(lead().length).toBe(before + 1);
     expect(lead().at(-1)).toContain('remarquei');
-    expect(lead().at(-1)).toContain('https://meet.google.com/abc-defg-hij');
+    expect(lead().at(-1)).toContain('/book/sala/' + a.manage_token);
     expect(t.app.db.get('SELECT start_at FROM funil_meetings WHERE appointment_id = ?', a.id).start_at).toBe(s2.toISOString());
   });
 
