@@ -34,7 +34,7 @@ export function useFolego(): boolean {
 }
 
 // --- reuniões (uma busca só, dividida entre os cartões) ----------------------------------------------------------------
-type Appt = { meeting_url?: string; id: string; contact_id: string | null; start_at: string; end_at: string; status: string; calendar_name?: string; calendar_id: string };
+type Appt = { title?: string; meeting_url?: string; id: string; contact_id: string | null; start_at: string; end_at: string; status: string; calendar_name?: string; calendar_id: string };
 let cache: { key: string; rows: Promise<Appt[]> } | null = null;
 const listeners = new Set<() => void>();
 const changed = () => ((cache = null), listeners.forEach((f) => f()));
@@ -88,7 +88,7 @@ export async function addMeet(appointmentId: string) {
 function MeetingModal({ contactId, name, appt, onClose }: { contactId: string; name?: string; appt?: Appt; onClose: () => void }) {
   const calendars = useLoad(() => api.get<{ id: string; name: string; duration?: number }[]>('/api/calendars'), []);
   const start = appt ? new Date(appt.start_at) : new Date(Date.now() + 864e5);
-  const [f, setF] = useState({ calendar_id: appt?.calendar_id ?? '', day: `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`, time: appt ? `${two(start.getHours())}:${two(start.getMinutes())}` : '10:00', notes: '' });
+  const [f, setF] = useState({ calendar_id: appt?.calendar_id ?? '', day: `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`, time: appt ? `${two(start.getHours())}:${two(start.getMinutes())}` : '10:00', notes: '', title: appt?.title ?? '' });
   const [busy, setBusy] = useState(false);
   const [meet, setMeet] = useState(false);
   const calendarId = f.calendar_id || calendars.data?.[0]?.id || '';
@@ -98,7 +98,7 @@ function MeetingModal({ contactId, name, appt, onClose }: { contactId: string; n
     if (Number.isNaN(at.getTime())) return toastError(new Error('Informe o dia e a hora.'));
     setBusy(true);
     const r = await act(
-      () => (appt ? api.patch(`/api/appointments/${appt.id}`, { start: at.toISOString() }) : api.post('/api/appointments', { calendar_id: calendarId, contact_id: contactId, start: at.toISOString(), notes: f.notes, force: true })),
+      () => (appt ? api.patch(`/api/appointments/${appt.id}`, { start: at.toISOString(), ...(f.title.trim() ? { title: f.title.trim() } : {}) }) : api.post('/api/appointments', { calendar_id: calendarId, contact_id: contactId, title: f.title, start: at.toISOString(), notes: f.notes, force: true })),
       appt ? 'Reunião remarcada' : 'Reunião marcada',
     );
     if (r && meet && !appt) await addMeet((r as { id: string }).id);
@@ -114,6 +114,9 @@ function MeetingModal({ contactId, name, appt, onClose }: { contactId: string; n
             <Select value={calendarId} onChange={(v) => setF({ ...f, calendar_id: v })} options={calendars.data!.map((c) => [c.id, c.name])} />
           </Field>
         )}
+        <Field label="Título">
+          <Input value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex.: Diagnóstico Fôlego" />
+        </Field>
         <div className="grid2">
           <Field label="Dia">
             <Input type="date" value={f.day} onChange={(v) => setF({ ...f, day: v })} />

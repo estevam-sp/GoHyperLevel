@@ -148,6 +148,8 @@ export interface BookInput {
   meta?: Record<string, string>;
   /** Columns of team calendars (assignee_id, host_ids, answers, payment …): part of the row, so they reach the events and templates. */
   extra?: Record<string, any>;
+  /** Fork: título escrito à mão (Google e e-mails). */
+  title?: string;
   /** Set only by the team calendars' own booking flow (payment done, questions answered, host chosen). */
   teamcal?: { checked?: boolean; paid?: boolean; hostId?: string; answers?: boolean };
 }
@@ -168,7 +170,7 @@ export function beginBooking(app: App, cal: CalendarRow, input: BookInput) {
     location_id: cal.location_id,
     calendar_id: cal.id,
     contact_id: contact.id,
-    title: `${cal.name} – ${[contact.first_name, contact.last_name].filter(Boolean).join(' ') || contact.email}`,
+    title: input.title?.trim() || `${cal.name} – ${[contact.first_name, contact.last_name].filter(Boolean).join(' ') || contact.email}`,
     start_at: start.toISOString(),
     end_at: new Date(start.getTime() + cal.duration * 60_000).toISOString(),
     status: 'confirmed',
@@ -198,7 +200,10 @@ export function beginBooking(app: App, cal: CalendarRow, input: BookInput) {
       void sendToContact(app, cal.location_id, {
         contactId: contact.id,
         channel: 'email',
-        subject: render(emPortugues(app, cal.location_id, cal.settings.confirmation_subject), vars),
+        // Fork: título escrito à mão vai no assunto, se o modelo ainda não o usa.
+        subject:
+          render(emPortugues(app, cal.location_id, cal.settings.confirmation_subject), vars) +
+          (input.title?.trim() && !/appointment\.title/.test(cal.settings.confirmation_subject ?? '') ? ` – ${input.title.trim()}` : ''),
         body: render(emPortugues(app, cal.location_id, cal.settings.confirmation_body), vars),
         source: 'Terminbestätigung',
         ignoreDnd: true,
@@ -481,7 +486,9 @@ export const calendarsModule: Module = {
       }
       const contact = ctx.body.contact_id ? getContact(app, ctx.locationId, ctx.body.contact_id) : ctx.body.contact;
       if (!contact) throw bad('Kontakt fehlt');
-      return bookAppointment(app, cal, { start: startOf(ctx.body), contact: ctx.body.contact_id ? { id: ctx.body.contact_id } : contact, notes: ctx.body.notes, source: 'manuell', skipCheck: !!ctx.body.force });
+      // Fork: título escrito à mão, só com a função ligada.
+      const title = app.services.folegoOn?.(ctx.locationId) ? str(ctx.body.title, 'Titel', { max: 300 }) : '';
+      return bookAppointment(app, cal, { title, start: startOf(ctx.body), contact: ctx.body.contact_id ? { id: ctx.body.contact_id } : contact, notes: ctx.body.notes, source: 'manuell', skipCheck: !!ctx.body.force });
     });
     router.patch('/api/appointments/:id', 'location', (ctx) => {
       const a = db.get('SELECT * FROM appointments WHERE id = ? AND location_id = ?', ctx.params.id, ctx.locationId);

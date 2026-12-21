@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useFolego } from './FolegoAgenda'; // Fork
 import { api, money, name } from '../api';
 import { Badge, Check, CodeBox, Empty, Field, Input, Link, MergeHint, Modal, PageHead, Select, Spinner, TagInput, Tabs, Textarea, act, confirmAsk, toast, useLoad } from '../ui';
 import { useTags } from '../tags';
@@ -359,16 +360,22 @@ function SyncTab({ cal }: { cal: any }) {
 
 function BookModal({ calendars, onClose, onSaved }: { calendars: any[]; onClose: () => void; onSaved: () => void }) {
   const t = useT('calendar');
+  const folego = useFolego(); // Fork: campo Título
   const [f, setF] = useState<any>({ calendar_id: calendars[0]?.id, start: '', email: '', first_name: '', blocked: false, end: '', title: '' });
   const save = async () => {
     const body = f.blocked
       ? { calendar_id: f.calendar_id, blocked: true, title: f.title, start: new Date(f.start).toISOString(), end: new Date(f.end).toISOString() }
-      : { calendar_id: f.calendar_id, start: new Date(f.start).toISOString(), contact: { email: f.email, first_name: f.first_name, last_name: f.last_name }, notes: f.notes, force: true };
+      : { calendar_id: f.calendar_id, start: new Date(f.start).toISOString(), contact: { email: f.email, first_name: f.first_name, last_name: f.last_name }, notes: f.notes, title: folego ? f.title : undefined, force: true };
     const r = await act(() => api.post('/api/appointments', body), t('Eingetragen'));
     if (r) onSaved();
   };
   return (
     <Modal title={t('Termin eintragen')} onClose={onClose} footer={<button className="btn" onClick={save}>{t('Speichern')}</button>}>
+      {folego && !f.blocked && (
+        <Field label="Título">
+          <Input value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex.: Diagnóstico Fôlego" />
+        </Field>
+      )}
       <Field label={t('Kalender')}>
         <Select value={f.calendar_id} onChange={(v) => setF({ ...f, calendar_id: v })} options={calendars.map((c) => [c.id, c.name])} />
       </Field>
