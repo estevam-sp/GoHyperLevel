@@ -10,7 +10,7 @@
 .fsdr-sec > .btn { align-self: flex-start; }
 .fsdr-save { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg, inherit); }
 .fsdr-test { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; }
-.fsdr-chat { display: flex; flex-direction: column; gap: 6px; height: clamp(180px, calc(100vh - 560px), 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.fsdr-chat { display: flex; flex-direction: column; gap: 6px; height: clamp(180px, calc(100vh - 560px), 420px); height: clamp(180px, calc(100dvh - 560px), 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
 .fsdr-msg { max-width: 85%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fsdr-msg.me { align-self: flex-start; }
 .fsdr-msg.lead { align-self: flex-end; background: var(--brand); border-color: var(--brand); color: #fff; }

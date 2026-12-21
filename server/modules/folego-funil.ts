@@ -13,6 +13,7 @@ import { waRecipient } from '../services/meta.js';
 import { registerActions } from '../services/wfx-kit.js';
 import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
 import { CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, TEXT_KEYS, classify, defaultAtendente, defaultInstructions, defaultTexts, isFolego, stepKey, MESSAGE_STEPS, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { registerLegal } from '../services/folego-legal.js';
 import { registerEmail } from '../services/folego-email.js';
 import { registerReuniao } from '../services/folego-reuniao.js';
 import { bookableCalendars } from '../services/ai-booking.js';
@@ -147,6 +148,7 @@ export const folegoFunilModule: Module = {
   ],
   register(app: App) {
     const { db, router } = app;
+    registerLegal(app);
     // O módulo "flags" registra depois deste: a flag é criada (desligada) no primeiro uso.
     let defined = false;
     const flagOn = (loc: string) => {

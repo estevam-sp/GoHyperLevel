@@ -155,7 +155,7 @@ export const landingModule: Module = {
         integrations: CATALOG.length + ((app.services.catalogExtra as unknown[] | undefined)?.length ?? 0),
         // the workflow catalogue's own way of counting (modules/wfx-tools.ts): built-in plus what modules register
         triggers: new Set([...TRIGGERS, ...((app.services.workflowTriggers as string[] | undefined) ?? [])]).size,
-        actions: new Set([...Object.keys(BUILTIN_ACTION_META), ...Object.keys((app.services.workflowActions as Record<string, unknown> | undefined) ?? {})]).size,
+        actions: [...new Set([...Object.keys(BUILTIN_ACTION_META), ...Object.keys((app.services.workflowActions as Record<string, unknown> | undefined) ?? {})])].filter((x) => !app.services.workflowActionHidden?.('', x)).length, // Fork: passos de uma subconta só não contam na página pública
         themes: THEME_IDS.length,
         iconPacks: ICON_PACKS.length,
         tests: Number.isInteger(tests) && tests > 0 ? tests : undefined,
