@@ -95,6 +95,7 @@ import { waAiModule } from './wa-ai.js';
 import { folegoWaSdrModule } from './folego-wa-sdr.js';
 import { folegoFunilModule } from './folego-funil.js';
 import { folegoPropostaModule } from './folego-proposta.js'; // Fork
+import { folegoMetricsModule } from './folego-metrics.js'; // Fork
 import { mailSyncModule } from './mail-sync.js';
 import { ghlImportModule } from './ghl-import.js';
 import { paymentsModule } from './payments.js';
@@ -428,6 +429,7 @@ export const MODULES: Module[] = [
   waAiModule,
   folegoFunilModule,
   folegoPropostaModule,
+  folegoMetricsModule,
   folegoWaSdrModule,
   stripeModule,
   pushModule,

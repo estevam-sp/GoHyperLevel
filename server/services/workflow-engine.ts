@@ -756,6 +756,7 @@ async function runAction(app: App, run: RunState, step: Step, vars: Record<strin
       // A step saved without content would send a blank mail to the customer.
       if (!subject.trim() && !String(body).trim()) throw new Error('E-Mail ohne Betreff und Text – nichts gesendet');
       const m = await sendToContact(app, loc, { contactId: cid, channel: 'email', subject, body, text: step.text ? t(step.text) : undefined, isHtml: !!step.isHtml, source: 'Workflow', ...(step.purpose === 'transactional' ? { purpose: 'transactional' as const } : {}) });
+      app.services.folegoWfMail?.(loc, run.workflow_id, String(step.id ?? ''), m.id); // Fork: métricas por automação
       if (m.status === 'failed') throw new Error(m.error);
       return m.status;
     }

@@ -51,6 +51,7 @@ const { AppsHub } = lazyPages(() => import('./pages/Composio'), 'AppsHub');
 const { Reports } = lazyPages(() => import('./pages/Reports'), 'Reports');
 const { FolegoConnections } = lazyPages(() => import('./pages/FolegoConnections'), 'FolegoConnections'); // Fork
 const { Orcamentos } = lazyPages(() => import('./pages/FolegoProposta'), 'Orcamentos'); // Fork
+const { Metricas } = lazyPages(() => import('./pages/FolegoMetrics'), 'Metricas'); // Fork
 import { useFolego } from './pages/FolegoAgenda'; // Fork
 const { FolegoTeam } = lazyPages(() => import('./pages/FolegoTeam'), 'FolegoTeam'); // Fork
 const { FolegoProspect } = lazyPages(() => import('./pages/FolegoProspect'), 'FolegoProspect'); // Fork
@@ -317,6 +318,8 @@ function Page({ route, session }: { route: string[]; session: Session }) {
       return <FolegoConnections />;
     case 'quotes':
       return <Orcamentos />; // Fork
+    case 'metrics':
+      return <Metricas />; // Fork
     case 'members':
       return <FolegoTeam />;
     case 'prospecting':
@@ -496,6 +499,9 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
   const depois = nav.findIndex((n) => n[0] === 'opportunities');
   const ORCAMENTOS = 'Orçamentos';
   if (folego && depois >= 0) nav.splice(depois + 1, 0, ['quotes', 'invoices', ORCAMENTOS, 'opportunities']);
+  const METRICAS = 'Métricas';
+  const campanhas = nav.findIndex((n) => n[0] === 'campaigns');
+  if (folego && campanhas >= 0) nav.splice(campanhas + 1, 0, ['metrics', 'reports', METRICAS, 'campaigns']); // Fork
   useEffect(() => void startNavSession(), []);
   useEffect(() => trackVisit(cur), [cur]);
   return (

@@ -1,0 +1,5 @@
+.fm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.fm-cards .card { margin: 0; }
+.fm-scroll { overflow: auto; max-height: 70dvh; }
+.fm-url { word-break: break-all; }
+.fm-bad { color: var(--red); }
