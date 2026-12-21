@@ -90,3 +90,17 @@ describe('sala antes dos avisos', () => {
     expect(t.app.services.folegoGuest!(a)).toBe('');
   });
 });
+
+describe('avaliação', () => {
+  it('e-mail e página em português', async () => {
+    flag('all');
+    const c = (await t.api.post('/api/contacts', { first_name: 'Rê', email: 'r@example.com' })).data;
+    await t.api.post('/api/reviews/request', { contact_id: c.id });
+    const m = t.app.db.get<any>(`SELECT subject, body FROM messages WHERE contact_id = ?`, c.id);
+    expect(m.subject).toContain('Como foi com a');
+    const token = t.app.db.get<any>('SELECT token FROM review_requests WHERE contact_id = ?', c.id).token;
+    const page = await (await t.api.raw(`/r/${token}`, {})).text();
+    expect(page).toContain('Toque nas estrelas');
+    expect(page).not.toMatch(/Wie war es|Sterne|Absenden|Bewertung/);
+  });
+});

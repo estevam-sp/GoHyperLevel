@@ -1,4 +1,5 @@
 import type { Module } from '../core/app.js';
+import { paginaPt } from '../services/folego-textos.js'; // Fork
 import { HttpError, bad, html, notFound, num, str } from '../core/http.js';
 import { messagePage, noscriptNotice, publicPage } from '../core/page.js';
 import { escapeHtml } from '../core/template.js';
@@ -61,7 +62,7 @@ export const reputationModule: Module = {
       const r = db.get('SELECT * FROM review_requests WHERE token = ?', ctx.params.token);
       if (!r) return html(messagePage('Nicht gefunden', 'Dieser Link ist nicht gültig.'), 404);
       const loc = app.location(r.location_id)!;
-      if (r.rating) return html(messagePage('Danke!', 'Deine Bewertung ist schon bei uns angekommen.'));
+      if (r.rating) return html(paginaPt(app, r.location_id, messagePage('Danke!', 'Deine Bewertung ist schon bei uns angekommen.')));
       const body = `<div class="wrap" style="max-width:560px"><div class="card" style="text-align:center">
         <h1>Wie war es bei ${escapeHtml(loc.name)}?</h1><p class="muted" id="rv-hint">Tippe auf die Sterne.</p>${noscriptNotice('eine Bewertung abzugeben')}
         <div id="stars" role="group" aria-labelledby="rv-hint" style="user-select:none">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="rv-star" data-n="${n}" aria-pressed="false" aria-label="${n} von 5 Sternen">☆</button>`).join('')}</div>
@@ -79,7 +80,7 @@ export const reputationModule: Module = {
           if (j.redirect) { location.href = j.redirect; return; }
           e.target.hidden = true; document.getElementById('stars').hidden = true; const d = document.getElementById('done'); d.hidden = false; d.textContent = 'Vielen Dank für dein Feedback!'; };
         </script>`;
-      return html(publicPage({ title: `Bewertung – ${loc.name}`, body }));
+      return html(paginaPt(app, r.location_id, publicPage({ title: `Bewertung – ${loc.name}`, body }))); // Fork
     });
     router.post('/api/public/reviews/:token', 'public', (ctx) => {
       const r = db.get('SELECT * FROM review_requests WHERE token = ?', ctx.params.token);

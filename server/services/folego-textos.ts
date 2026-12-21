@@ -97,6 +97,22 @@ const PAGINA: [string, string][] = [
   ['Termin wirklich absagen?', 'Cancelar mesmo a reunião?'],
   ['Absagen ging nicht.', 'Não foi possível cancelar.'],
 ];
+/** Página pública de avaliação (/r/…). */
+PAGINA.push(
+  ['eine Bewertung abzugeben', 'avaliar'],
+  ['Wie war es bei ', 'Como foi com a '],
+  ['Tippe auf die Sterne.', 'Toque nas estrelas.'],
+  [' von 5 Sternen', ' de 5 estrelas'],
+  ['Was können wir besser machen? (optional)', 'O que podemos melhorar? (opcional)'],
+  ['Meine Bewertung darf auf der Webseite gezeigt werden', 'Minha avaliação pode aparecer no site'],
+  ['>Absenden<', '>Enviar<'],
+  ['Das hat nicht geklappt – bitte versuch es noch einmal.', 'Não deu certo. Tente de novo.'],
+  ['Vielen Dank für dein Feedback!', 'Obrigado pela sua avaliação!'],
+  ['Deine Bewertung ist schon bei uns angekommen.', 'Sua avaliação já chegou até nós.'],
+  ['>Danke!<', '>Obrigado!<'],
+  ['<title>Danke!', '<title>Obrigado!'],
+  ['Bewertung – ', 'Avaliação – '],
+);
 export const paginaPt = (app: App, locationId: string, page: string): string =>
   ptLigado(app, locationId) ? PAGINA.reduce((s, [de, pt]) => s.split(de).join(pt), page) : page;
 
