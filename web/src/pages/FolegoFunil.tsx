@@ -111,20 +111,7 @@ export function FolegoFunilCard() {
               </Field>
             ))}
           </div>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
-            <input type="checkbox" checked={s.sdr_on} onChange={(e) => set({ sdr_on: e.target.checked })} />
-            <strong>{s.sdr_on ? 'SDR de IA ligado' : 'SDR de IA desligado'}</strong> (responde os leads do funil e marca a reunião)
-          </label>
-          {s.sdr_on && (
-            <Field label="Calendário das reuniões" hint={info.data.calendars.length ? 'A IA só oferece horários livres dele' : 'Crie um calendário na Agenda; sem ele a IA passa a conversa para você'}>
-              <select value={s.calendar_id} onChange={(e) => set({ calendar_id: e.target.value })}>
-                <option value="">{info.data.calendars.length === 1 ? info.data.calendars[0].name : 'Escolha um'}</option>
-                {info.data.calendars.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <p className="muted small">SDR de IA (jeito de falar, perguntas, objeções, provas e teste): Configurações → Assistente de IA → <strong>SDR do funil</strong>.</p>
           <details style={{ margin: '8px 0' }}>
             <summary style={{ cursor: 'pointer' }}><strong>Textos das mensagens</strong></summary>
             <p className="muted small">
@@ -132,9 +119,6 @@ export function FolegoFunilCard() {
             </p>
             <Field label="Quem assina as mensagens">
               <Input value={s.atendente} placeholder={d.atendente || 'Nome de quem atende'} onChange={(v) => set({ atendente: String(v) })} />
-            </Field>
-            <Field label="Instruções do SDR de IA" hint="Como falar, o que perguntar, o que nunca dizer. Ele nunca se passa por humano.">
-              <textarea rows={6} style={{ width: '100%' }} value={s.instructions} placeholder={d.instructions} onChange={(e) => set({ instructions: e.target.value })} />
             </Field>
             {MAIN.map(([k, label]) => textBox(k, label))}
             <h4 style={{ margin: '12px 0 4px' }}>Depois de marcar a reunião</h4>

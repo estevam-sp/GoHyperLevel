@@ -89,6 +89,7 @@ import './ios/ios.css';
 import './theme/folego-mobile.css'; // Fork: depois do ios.css para valer por cima
 import { useAppBadge } from './ios/badge';
 import { MasterDetail } from './ios/MasterDetail';
+import { FolegoContactsRoute } from './FolegoContactsRoute';
 import { modKey } from './ios/shortcuts';
 import { TabBar } from './ios/TabBar';
 import { initViewport } from './ios/viewport';
@@ -322,7 +323,8 @@ function Page({ route, session }: { route: string[]; session: Session }) {
     case 'contacts':
       // iPad / unfolded foldable: list and contact side by side (web/src/ios/MasterDetail.tsx).
       // Nothing open: the full table with every chosen column; side by side only while a contact is open (pages/smart-lists.css).
-      return <MasterDetail open={!!id} className={id ? undefined : 'md-full-list'} list={<Contacts />} detail={id ? <ContactDetail id={id} /> : null} empty={t('Wähle links einen Kontakt.')} />;
+      // Fork: na subconta da Fôlego o contato aberto ocupa a tela inteira.
+      return <FolegoContactsRoute id={id}><MasterDetail open={!!id} className={id ? undefined : 'md-full-list'} list={<Contacts />} detail={id ? <ContactDetail id={id} /> : null} empty={t('Wähle links einen Kontakt.')} /></FolegoContactsRoute>;
     case 'companies':
       return id ? <CompanyDetail id={id} /> : <Companies />;
     case 'objects':

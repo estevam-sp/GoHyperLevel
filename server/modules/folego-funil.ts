@@ -8,14 +8,19 @@ import { HttpError, bad, html, str } from '../core/http.js';
 import { hmInTz, localDayStart, weekdayKey, ymdInTz } from '../core/time.js';
 import { id, now } from '../core/util.js';
 import { getContact, logActivity, upsertContact } from '../services/contacts.js';
+import { render } from '../core/template.js';
+import { waRecipient } from '../services/meta.js';
+import { registerActions } from '../services/wfx-kit.js';
 import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
 import { CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, TEXT_KEYS, classify, defaultAtendente, defaultInstructions, defaultTexts, isFolego, stepKey, MESSAGE_STEPS, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
 import { registerEmail } from '../services/folego-email.js';
 import { registerReuniao } from '../services/folego-reuniao.js';
 import { bookableCalendars } from '../services/ai-booking.js';
-import { dataBr, sdrFor } from '../services/folego-sdr.js';
+import { ROBOT, cleanSdr, dataBr, defaultSdr, sdrFor, splitBook, suggestProofs, type SdrConfig } from '../services/folego-sdr.js';
 import { quizPage } from '../services/folego-quiz.js';
 
+const TEAM_STEP = 'folego_team_notify';
+const AI_STEP = 'folego_ai_on';
 export const FLAG = 'folego_funil';
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
@@ -48,6 +53,8 @@ export interface FunilSettings {
   atendente: string;
   /** Instruções extras do SDR; vazio = padrão da subconta. */
   instructions: string;
+  /** Tela "SDR do funil" (salva por /api/folego-funil/sdr). */
+  sdr?: SdrConfig;
   /** Só os textos que você mudou. Vazio ('') = a mensagem não é enviada. */
   texts: Record<string, string>;
   /** Ids da biblioteca de mídia (vídeos, print e áudios). */
@@ -72,6 +79,7 @@ export const clampSettings = (b: Record<string, any>, cur: FunilSettings): Funil
     return n;
   };
   const next: FunilSettings = {
+    sdr: cur.sdr,
     limit_on: b.limit_on === undefined ? cur.limit_on : !!b.limit_on,
     daily_limit: int(b.daily_limit, 1, 500, 'Limite diário', cur.daily_limit),
     start_hour: int(b.start_hour, 0, 23, 'Hora inicial', cur.start_hour),
@@ -175,7 +183,7 @@ export const folegoFunilModule: Module = {
         return { ok: false, reason: `Fora do horário de envio (${s.start_hour}h–${s.end_hour}h)`, until: nextOpen(s, new Date(at.getTime() + 60_000), tz).toISOString() };
       }
       const num = numberId ? db.get('SELECT label FROM evo_numbers WHERE id = ?', numberId) : undefined;
-      const label = num?.label;
+      const label = num?.label ?? db.get('SELECT label FROM evo_numbers WHERE id = ?', numberFor(loc) ?? '')?.label;
       if (label && sentToday(loc, label) >= s.daily_limit) {
         return { ok: false, reason: `Limite diário (${s.daily_limit}) do número “${label}” atingido`, until: new Date(new Date(localDayStart(tz, at, 1)).getTime() + s.start_hour * 3_600_000).toISOString() };
       }
@@ -188,7 +196,14 @@ export const folegoFunilModule: Module = {
     const emailReady = (loc: string) => !['', 'log'].includes(String(app.location(loc)?.settings.email?.provider ?? ''));
     const emailOn = (loc: string) => cadenceOn(loc) && read(loc).email_on && emailReady(loc);
 
-    const sdrOn = (loc: string) => cadenceOn(loc) && read(loc).sdr_on;
+    // O SDR não depende da cadência por código: a cadência pode ser feita pelas automações do app.
+    const sdrOn = (loc: string) => flagOn(loc) && read(loc).sdr_on;
+    const sdrConfig = (loc: string): SdrConfig => {
+      const s = read(loc);
+      if (s.sdr) return s.sdr;
+      const base = defaultSdr(isFolego(app.location(loc)?.name ?? ''));
+      return { ...base, instructions: s.instructions || base.instructions, proofs: suggestProofs(db.all('SELECT id, label, name FROM evo_library WHERE location_id = ?', loc)) };
+    };
     const nameOf = (loc: string) => app.location(loc)?.name ?? '';
     const atendenteOf = (loc: string) => read(loc).atendente || defaultAtendente(nameOf(loc));
     const textOf = (loc: string, key: string) => read(loc).texts[key] ?? defaultTexts(nameOf(loc))[key] ?? '';
@@ -199,7 +214,7 @@ export const folegoFunilModule: Module = {
       const extra = { atendente: atendenteOf(loc), minha_empresa: nameOf(loc) };
       // {quando} fica para o agendamento; {nome} é o do contato.
       const keep = (key: string) => fillText(textOf(loc, key) || defaultTexts(nameOf(loc))[key], getContact(app, loc, contactId) ?? {}, { ...extra, quando: '{quando}' });
-      return sdrFor(app, loc, contactId, read(loc).calendar_id, { empresa: nameOf(loc), atendente: atendenteOf(loc), instructions: read(loc).instructions || defaultInstructions(nameOf(loc)), booked: keep('booked'), robot: keep('robot') });
+      return sdrFor(app, loc, contactId, read(loc).calendar_id, { empresa: nameOf(loc), atendente: atendenteOf(loc), booked: keep('booked'), robot: read(loc).texts.robot ? keep('robot') : '' }, sdrConfig(loc));
     };
 
     const pipeline = (loc: string) => {
@@ -223,6 +238,160 @@ export const folegoFunilModule: Module = {
       const s = read(loc);
       return s.auto_number_id || db.get(`SELECT id FROM evo_numbers WHERE location_id = ? AND status = 'open' ORDER BY created_at`, loc)?.id;
     };
+    // Passos de WhatsApp das automações usam o "Número das automações" (evolution-wa consulta aqui).
+    app.services.funilAutoNumber = (loc: string): string | undefined => (flagOn(loc) ? read(loc).auto_number_id || undefined : undefined);
+
+    // --- passo de workflow "WhatsApp: avisar equipe" -----------------------------------------
+    const meetingVars = (loc: string, contactId: string) => {
+      const a = db.get<{ start_at: string }>(`SELECT start_at FROM appointments WHERE location_id = ? AND contact_id = ? AND status != 'cancelled' AND start_at > ? ORDER BY start_at LIMIT 1`, loc, contactId, new Date(Date.now() - 3_600_000).toISOString());
+      if (!a) return { data: '', hora: '', quando: 'sem reunião marcada' };
+      const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { ...o, timeZone: tzOf(loc) }).format(new Date(a.start_at));
+      const data = fmt({ weekday: 'long', day: '2-digit', month: '2-digit' });
+      const hora = fmt({ hour: '2-digit', minute: '2-digit' });
+      return { data, hora, quando: `${data} às ${hora}` };
+    };
+    const openNumber = (loc: string, label: string) => {
+      const list = db.all<{ id: string; label: string }>(`SELECT id, label FROM evo_numbers WHERE location_id = ? ORDER BY created_at`, loc);
+      const found = label ? list.find((n) => n.label.trim().toLowerCase() === label.toLowerCase()) : list.find((n) => n.id === numberFor(loc));
+      if (!found) throw new Error(`Número “${label}” não encontrado. Números cadastrados: ${list.map((n) => n.label).join(', ') || 'nenhum'}`);
+      return found.id;
+    };
+    registerActions(app, [
+      {
+        meta: {
+          type: TEAM_STEP,
+          label: 'WhatsApp: avisar equipe',
+          category: 'messaging',
+          icon: 'whatsapp',
+          summary: 'Manda um aviso para um grupo ou número da equipe. Não cria contato nem conversa e não mexe na IA.',
+          doc: 'Variáveis: {{contact.first_name}}, {{contact.phone}}, {{contact.company}}, {{reuniao.quando}}, {{reuniao.data}}, {{reuniao.hora}}.',
+          keywords: 'whatsapp avisar equipe grupo comercial notificar time',
+          fields: [
+            { key: 'from_label', label: 'Enviar pelo número (nome, como está em Canais)', type: 'text', placeholder: 'SDR FOLEGO', help: 'Vazio = o número das automações.' },
+            { key: 'to', label: 'Para: nome do grupo ou número com DDD', type: 'text', placeholder: 'COMERCIAL FOLEGO', required: true },
+            { key: 'message', label: 'Mensagem', type: 'textarea', required: true, placeholder: 'Lead: {{contact.first_name}} ({{contact.company}}) {{contact.phone}}. Reunião: {{reuniao.quando}}' },
+          ],
+          sample: { from_label: 'SDR FOLEGO', to: 'COMERCIAL FOLEGO', message: 'Lead {{contact.first_name}}: reunião {{reuniao.quando}}' },
+        },
+        run: async (run: any, step: any, vars: Record<string, any>) => {
+          const loc = run.location_id;
+          if (!flagOn(loc)) throw new Error('Passo disponível apenas na subconta com o funil ligado');
+          const to = String(step.to ?? '').trim();
+          const message = render(String(step.message ?? ''), { ...vars, reuniao: meetingVars(loc, run.contact_id) }).trim();
+          if (!to || !message) throw new Error('Informe o destino e a mensagem do aviso');
+          const numberId = openNumber(loc, String(step.from_label ?? '').trim());
+          let dest = to.endsWith('@g.us') ? to : '';
+          if (!dest && /^[\d\s()+.-]+$/.test(to)) dest = waRecipient(to.startsWith('+') || to.replace(/\D/g, '').length > 11 ? `+${to.replace(/\D/g, '')}` : `+55${to.replace(/\D/g, '')}`) ?? '';
+          if (!dest) {
+            const groups = (await app.services.evoGroups?.(numberId)) ?? [];
+            dest = groups.find((g: { name: string }) => g.name.trim().toLowerCase() === to.toLowerCase())?.id ?? '';
+            if (!dest) throw new Error(`Grupo “${to}” não encontrado nesse número (ele precisa participar do grupo e estar conectado)`);
+          }
+          await app.services.evoTeamSend(numberId, dest, message);
+          return `Equipe avisada (${to})`;
+        },
+      },
+    ]);
+    registerActions(app, [
+      {
+        meta: {
+          type: AI_STEP,
+          label: 'Assistente de IA: ligar ou desligar na conversa',
+          category: 'messaging',
+          icon: 'ai',
+          summary: 'Liga o assistente para responder este contato no WhatsApp (ou desliga).',
+          doc: 'Ligado, ele responde o que o contato escrever a partir de agora. Desliga sozinho se alguém do time responder.',
+          keywords: 'ia sdr assistente whatsapp ligar desligar',
+          fields: [{ key: 'mode', label: 'Ação', type: 'select', options: [['on', 'Ligar'], ['off', 'Desligar']], default: 'on' }],
+          sample: { mode: 'on' },
+        },
+        run: async (run: any, step: any) => {
+          if (!flagOn(run.location_id)) throw new Error('Passo disponível apenas na subconta com o funil ligado');
+          if (step.mode === 'off') {
+            app.services.waAiOff?.(run.location_id, run.contact_id, 'Desligada pela automação');
+            return 'Assistente desligado';
+          }
+          app.services.waAiOn?.(run.location_id, run.contact_id);
+          return 'Assistente ligado';
+        },
+      },
+    ]);
+    app.services.workflowActionHidden = (loc: string, type: string) => (type === TEAM_STEP || type === AI_STEP) && !flagOn(loc);
+
+    // --- tela "SDR do funil" (Assistente de IA) -----------------------------------------------
+    const sdrOut = (loc: string) => {
+      const s = read(loc);
+      return {
+        available: true,
+        sdr_on: s.sdr_on,
+        atendente: s.atendente || defaultAtendente(nameOf(loc)),
+        calendar_id: s.calendar_id,
+        notify_phone: s.notify_phone,
+        config: sdrConfig(loc),
+        defaults: defaultSdr(isFolego(app.location(loc)?.name ?? '')),
+        library: db.all('SELECT id, label, name FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', loc),
+        calendars: bookableCalendars(app, loc).map((c) => ({ id: c.id, name: c.name })),
+      };
+    };
+    const only = (loc: string) => {
+      if (!flagOn(loc)) throw new HttpError(404, 'Indisponível nesta subconta');
+    };
+    router.get('/api/folego-funil/sdr', 'location', (ctx) => {
+      only(ctx.locationId);
+      return sdrOut(ctx.locationId);
+    });
+    router.put('/api/folego-funil/sdr', 'location', (ctx) => {
+      const loc = ctx.locationId;
+      only(loc);
+      const b = ctx.body ?? {};
+      const cur = read(loc);
+      const next = clampSettings({ sdr_on: b.sdr_on, atendente: b.atendente, calendar_id: b.calendar_id, notify_phone: b.notify_phone }, cur);
+      next.sdr = cleanSdr(b.config, sdrConfig(loc));
+      if (next.calendar_id && !db.get('SELECT 1 FROM calendars WHERE id = ? AND location_id = ?', next.calendar_id, loc)) throw bad('Calendário não encontrado.');
+      db.run(`INSERT INTO funil_settings (location_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(location_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, loc, JSON.stringify(next), now());
+      return sdrOut(loc);
+    });
+    /** Conversa de teste: mesmo prompt do WhatsApp, sem enviar nem gravar nada. Aceita a configuração ainda não salva. */
+    router.post('/api/folego-funil/sdr/test', 'location', async (ctx) => {
+      const loc = ctx.locationId;
+      only(loc);
+      const b = ctx.body ?? {};
+      const turns = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map((m: any) => ({ lead: m?.from === 'lead', text: String(m?.text ?? '').slice(0, 1000) })).filter((m: any) => m.text);
+      const last = turns.at(-1);
+      if (!last?.lead) throw bad('Escreva a mensagem do lead.');
+      if (ROBOT.test(last.text)) return { reply: '', handoff: true, reason: 'Perguntaram se é um robô', proof: '' };
+      if (!app.services.aiRun || app.services.aiReady?.(loc) !== null) throw bad('Ative o Assistente de IA e cadastre a chave na aba Einrichtung para testar.');
+      const cfg = cleanSdr(b.config, sdrConfig(loc));
+      const atendente = String(b.atendente ?? '').trim() || atendenteOf(loc);
+      const sdr = sdrFor(app, loc, '', String(b.calendar_id ?? read(loc).calendar_id), { empresa: nameOf(loc), atendente, booked: '', robot: '' }, cfg);
+      const history = turns.map((m: any) => `${m.lead ? 'Lead' : 'Você'}: ${m.text}`).join('\n');
+      const out = await app.services.aiRun({ locationId: loc, purpose: 'chat_bot', user: `Conversa de teste até agora:\n${history}\n\n${sdr.task}`, schema: sdr.schema });
+      const answer = splitBook(out.text);
+      let v: any;
+      try {
+        v = JSON.parse(answer.raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      } catch {
+        throw bad('A IA devolveu uma resposta inválida. Tente de novo.');
+      }
+      const when = answer.book ? `\n(marcaria a reunião em ${answer.book.date.split('-').reverse().join('/')} às ${answer.book.time})` : '';
+      return { reply: `${v.reply ?? ''}${when}`, handoff: !!v.handoff, reason: String(v.handoff_reason ?? ''), proof: answer.proof };
+    });
+
+    // Opção da automação: parar quando o card chega em "Respondeu" ou em qualquer etapa depois.
+    app.events.on('opportunity.stage_changed', (e) => {
+      const loc = e.locationId;
+      const opp = e.data.opportunity;
+      if (!opp || !flagOn(loc)) return;
+      const stages: { id: string; name: string }[] = getPipeline(app, loc, opp.pipeline_id)?.stages ?? [];
+      const from = stages.findIndex((x) => x.name === 'Respondeu');
+      if (from < 0 || stages.findIndex((x) => x.id === opp.stage_id) < from) return;
+      db.run(
+        `UPDATE workflow_runs SET status = 'stopped', updated_at = ? WHERE location_id = ? AND contact_id = ? AND status IN ('active','waiting')
+         AND workflow_id IN (SELECT id FROM workflows WHERE location_id = ? AND json_extract(settings, '$.folego_stop_on_reply') = 1)`,
+        now(), loc, opp.contact_id, loc,
+      );
+    });
+
     /** Aviso no WhatsApp do usuário. Falha de envio nunca derruba a cadência. */
     const notify = async (loc: string, text: string) => {
       const s = read(loc);
@@ -432,6 +601,15 @@ export const folegoFunilModule: Module = {
       }
     });
 
+    // Com a cadência desligada, a IA ainda sai da conversa quando o card passa da reunião.
+    const SDR_OFF_STAGES = ['Reunião realizada', 'Proposta', 'Negociação', 'Ganho', 'Perdido'];
+    app.events.on('opportunity.stage_changed', (e) => {
+      const opp = e.data.opportunity;
+      if (!opp || cadenceOn(e.locationId) || !sdrOn(e.locationId)) return;
+      const name = stageName(e.locationId, opp);
+      if (SDR_OFF_STAGES.includes(name)) app.services.waAiOff?.(e.locationId, opp.contact_id, `Card movido para ${name}`);
+    });
+
     // Você mover o card (agendou, sem interesse, perdido…) encerra as mensagens.
     app.events.on('opportunity.stage_changed', (e) => {
       const opp = e.data.opportunity;
@@ -448,8 +626,10 @@ export const folegoFunilModule: Module = {
     app.events.on('appointment.booked', (e) => {
       const loc = e.locationId;
       const { contactId, appointment } = e.data;
-      if (!contactId || !cadenceOn(loc)) return;
-      stop(loc, contactId, 'Reunião marcada');
+      if (!contactId || !flagOn(loc)) return;
+      // O card anda com ou sem a cadência por código; parar mensagens e avisar continuam sendo dela.
+      const cadence = cadenceOn(loc);
+      if (cadence) stop(loc, contactId, 'Reunião marcada');
       const contact = getContact(app, loc, contactId);
       if (!contact) return;
       const p = pipeline(loc);
@@ -457,11 +637,11 @@ export const folegoFunilModule: Module = {
       if (!opp && appointment?.source === 'KI-Buchung') opp = createOpportunity(app, loc, { pipeline_id: p.id, contact_id: contactId, source: 'funil' });
       if (!opp) return;
       move(loc, opp.id, 'Reunião agendada');
-      notify(loc, `📅 Reunião marcada: ${who(contact)} – ${dataBr(appointment.start_at, tzOf(loc))}`);
+      if (cadence) notify(loc, `📅 Reunião marcada: ${who(contact)} – ${dataBr(appointment.start_at, tzOf(loc))}`);
     });
     // A IA passou a conversa: avisa no seu WhatsApp.
     app.events.on('ai.handoff', (e) => {
-      const contact = e.data.contactId && cadenceOn(e.locationId) ? getContact(app, e.locationId, e.data.contactId) : undefined;
+      const contact = e.data.contactId && (cadenceOn(e.locationId) || sdrOn(e.locationId)) ? getContact(app, e.locationId, e.data.contactId) : undefined;
       if (contact) notify(e.locationId, `🙋 A IA passou a conversa para você: ${who(contact)}. Motivo: ${e.data.reason}`);
     });
 

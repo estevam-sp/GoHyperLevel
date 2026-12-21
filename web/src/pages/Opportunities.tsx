@@ -5,6 +5,7 @@ import { api, name } from '../api';
 import { CanvasPin } from '../canvas/pin';
 import { act, confirmAsk, Field, Input, Link, Modal, PageHead, Select, Spinner, Tabs, Textarea, toastError, useLoad } from '../ui';
 import { lazyPages } from '../lazy';
+import { FolegoMeetings } from './FolegoAgenda';
 import { AssociationsPanel, DealProperties } from './ObjectKit';
 import { PluginPanels } from '../werkstatt/PluginFrame';
 import './quickwins.css';
@@ -226,6 +227,7 @@ function OppModal({ opp, pipeline, onClose, onSaved }: { opp?: any; pipeline: an
           {reasonPick === OTHER_REASON && <Input value={reasonText} onChange={setReasonText} maxLength={200} placeholder={t('Kurz beschreiben, warum der Deal verloren ging')} aria-label={t('Eigener Verlustgrund')} />}
         </Field>
       )}
+      {opp?.contact_id && <FolegoMeetings contactId={opp.contact_id} name={name(opp)} />}
       {opp && <DealProperties oppId={opp.id} />}
       {opp && (
         // Einfach-Modus: line items, quotes and call notes fold away – open by themselves when the deal has line items

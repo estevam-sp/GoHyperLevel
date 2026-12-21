@@ -1,0 +1,19 @@
+.fsdr { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.fsdr-sec { display: flex; flex-direction: column; gap: 10px; }
+.fsdr-sec h3, .fsdr-test h3 { margin: 0; }
+.fsdr-sec p, .fsdr-test p { margin: 0; }
+.fsdr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.fsdr-row { display: flex; gap: 8px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.fsdr-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fsdr-fields input, .fsdr-fields textarea, .fsdr-fields select { width: 100%; }
+.fsdr-tools { display: flex; gap: 4px; }
+.fsdr-sec > .btn { align-self: flex-start; }
+.fsdr-save { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg, inherit); }
+.fsdr-test { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.fsdr-chat { display: flex; flex-direction: column; gap: 6px; height: clamp(180px, calc(100vh - 560px), 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.fsdr-msg { max-width: 85%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fsdr-msg.me { align-self: flex-start; }
+.fsdr-msg.lead { align-self: flex-end; background: var(--brand); border-color: var(--brand); color: #fff; }
+.fsdr-send { display: flex; gap: 8px; }
+.fsdr-send input { flex: 1; min-width: 0; }
+@media (max-width: 1100px) { .fsdr { grid-template-columns: 1fr; } .fsdr-test { position: static; } }

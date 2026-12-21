@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { FolegoCardMeeting } from './FolegoAgenda';
 import { amount, api } from '../api';
 import { useT } from '../i18n';
 import { useSession } from '../session';
@@ -176,6 +177,7 @@ export function DealCard({ o, pipeline, onOpen, onMove }: { o: any; pipeline: an
           {/* i18n-ignore */}Conversar
         </button>
       )}
+      {o.contact_id && o.status === 'open' && <FolegoCardMeeting contactId={o.contact_id} name={o.name} />}
       <MoveMenu what={t('Deal „{name}“', { name: o.name })} current={o.stage_id} targets={pipeline.stages.map((st: any) => ({ id: st.id, label: st.name }))} onMove={(stage) => onMove(stage, o.id)} />
     </div>
   );

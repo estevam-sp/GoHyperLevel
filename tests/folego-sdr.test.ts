@@ -100,9 +100,10 @@ describe('SDR do funil', () => {
     expect(prompts.at(-1)).toContain('JÁ TEM conversa marcada');
   });
 
-  it('é honesto sobre ser robô e passa a conversa', async () => {
+  it('pergunta de robô: não responde e passa a conversa', async () => {
+    const count = toLead().length;
     await inbound('você é um robô?');
-    expect(toLead().at(-1)).toContain('assistente automático');
+    expect(toLead()).toHaveLength(count);
     expect(toOwner().at(-1)).toContain('robô');
     const before = toLead().length;
     await inbound('ah tá');

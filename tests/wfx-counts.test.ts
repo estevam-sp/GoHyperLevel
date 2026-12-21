@@ -28,7 +28,8 @@ describe('workflow library depth', () => {
     expect(new Set(actions.map((a) => a.type)).size).toBe(actions.length);
     expect(new Set(triggers.map((x) => x.type)).size).toBe(triggers.length);
     const registeredActions = Object.keys(t.app.services.workflowActions ?? {});
-    for (const type of registeredActions) expect(actions.some((a) => a.type === type), `Aktion ${type} fehlt im Katalog`).toBe(true);
+    // Fork: passos exclusivos de uma subconta ficam fora do catálogo das demais.
+    for (const type of registeredActions.filter((x) => !t.app.services.workflowActionHidden?.(t.api.location, x))) expect(actions.some((a) => a.type === type), `Aktion ${type} fehlt im Katalog`).toBe(true);
     for (const type of t.app.services.workflowTriggers as string[]) expect(triggers.some((x) => x.type === type), `Auslöser ${type} fehlt im Katalog`).toBe(true);
     const categories = new Set((cat.categories as any[]).map((c) => c.key));
     const triggerCategories = new Set((cat.trigger_categories as any[]).map((c) => c.key));

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { FolegoMeetings, useFolego } from './FolegoAgenda';
 import { Icon, channelIcon } from '../icons';
 import { api, d, dt, euro, msgStatus, name } from '../api';
 import { ElsewhereHint } from './AgencyLists';
@@ -501,6 +502,8 @@ export function ContactDetail({ id }: { id: string }) {
   const [erase, setErase] = useState(false);
   const meta = useMetaComposer(c, msgs.data);
   const simple = useSimple();
+  // Fork: na subconta da Fôlego a ficha usa a tela toda e agenda reunião daqui mesmo.
+  const folego = useFolego();
   if (!c) return <Spinner />;
 
   const save = async (patch: any) => {
@@ -540,7 +543,7 @@ export function ContactDetail({ id }: { id: string }) {
       <Later>
         <ContactDupeBanner contactId={id} />
       </Later>
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className={folego ? 'fcontact' : 'row'} style={{ alignItems: 'flex-start' }}>
         <div className="card" style={{ flex: '1 1 300px', maxWidth: 380 }} data-tour="contact-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2>{t('Kontaktdaten')}</h2>
@@ -720,6 +723,7 @@ export function ContactDetail({ id }: { id: string }) {
 
         <div style={{ flex: '1 1 260px', maxWidth: 340 }}>
           <PluginPanels on="contact" entityId={id} />
+          <FolegoMeetings contactId={id} name={c.name} className="card" />
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h2>{t('Opportunities')}</h2>
@@ -743,7 +747,7 @@ export function ContactDetail({ id }: { id: string }) {
             {!opps.data?.length && <p className="muted">{t('Keine.')}</p>}
           </div>
           {/* no appointments: no card saying so */}
-          {(appts.data ?? []).length > 0 && (
+          {!folego && (appts.data ?? []).length > 0 && (
             <div className="card">
               <h2>{t('Termine')}</h2>
               {(appts.data ?? []).map((a) => (

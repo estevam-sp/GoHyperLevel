@@ -104,4 +104,22 @@ describe('IA no WhatsApp', () => {
     expect(state.active).toBe(false);
     expect(state.reason).toContain('áudio');
   });
+
+  it('funil (flag) sem SDR: mensagem de automação não desliga a IA; manual desliga', async () => {
+    const enabled = t.app.services.flags.enabled.bind(t.app.services.flags);
+    t.app.services.flags.enabled = (name: string, ctx: any) => (name === 'folego_funil' ? true : enabled(name, ctx));
+    const contact = t.app.db.get('SELECT contact_id FROM conversations WHERE id = ?', conv)!.contact_id;
+    const loc = t.api.location;
+    await t.api.put(`/api/wa-ai/${conv}`, { active: true });
+    await wait();
+    await t.app.services.waOverride(loc, { contactId: contact, channel: 'whatsapp', body: 'Mensagem da automação', source: 'Workflow' });
+    const before = sent.length;
+    await inbound('ok, me conta mais');
+    expect(sent.length).toBe(before + 1);
+    expect((await t.api.get(`/api/wa-ai/${conv}`)).data.active).toBe(true);
+    await t.api.post('/api/messages', { contact_id: contact, channel: 'whatsapp', body: 'Agora sou eu' });
+    await inbound('certo');
+    expect((await t.api.get(`/api/wa-ai/${conv}`)).data.active).toBe(false);
+    t.app.services.flags.enabled = enabled;
+  });
 });

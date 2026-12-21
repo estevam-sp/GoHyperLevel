@@ -35,7 +35,11 @@ export function mergeSettings(cur: Record<string, any>, patch: Record<string, an
   for (const [k, v] of Object.entries(patch ?? {})) {
     if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = mergeSettings(cur?.[k] ?? {}, v);
     else if (v === '••••••') continue;
-    else out[k] = v;
+    // Fork: quem digita depois das bolinhas (máscara) não pode gravar as bolinhas junto com a senha nova.
+    else if (SECRET_KEYS.includes(k) && typeof v === 'string' && v.includes('••••••')) {
+      const typed = v.split('••••••').join('');
+      if (typed) out[k] = typed;
+    } else out[k] = v;
   }
   return out;
 }

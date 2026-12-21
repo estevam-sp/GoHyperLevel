@@ -910,6 +910,9 @@ export const metaChannelsModule: Module = {
       ...(app.services.workflowActions ?? {}),
       /** Text inside the 24-hour window, otherwise the chosen template ("auto"), or always one of the two. */
       whatsapp_send: async (run: any, step: any, vars: Record<string, any>) => {
+        // Fork: limite diário e janela de envio do funil (só com flag e interruptor ligados).
+        const gate = app.services.funilGate?.(run.location_id);
+        if (gate && !gate.ok) return { result: gate.reason, wait_until: gate.until, stay: true };
         const t = (s: unknown) => render(String(s ?? ''), vars);
         const mode = step.mode === 'template' || step.mode === 'text' ? step.mode : 'auto';
         const open = windowState(run.location_id, run.contact_id, 'whatsapp').open;

@@ -206,14 +206,16 @@ export const wfxToolsModule: Module = {
       const compact = ctx.query.get('compact') === '1';
       const slimA = (m: ActionMeta) => (compact ? { type: m.type, label: m.label, category: m.category, summary: m.summary, app: m.app } : m);
       const slimT = (m: TriggerMeta) => (compact ? { type: m.type, label: m.label, category: m.category, summary: m.summary } : m);
-      const actions = kind === 'triggers' ? [] : actionMetas().filter((m) => (!cat || m.category === cat) && (!q || matches(q, m.type, m.label, m.summary, m.keywords, m.app))).map(slimA);
+      // Fork: passos de uma subconta específica não aparecem (nem contam) nas demais.
+      const visible = actionMetas().filter((m) => !app.services.workflowActionHidden?.(ctx.locationId, m.type));
+      const actions = kind === 'triggers' ? [] : visible.filter((m) => (!cat || m.category === cat) && (!q || matches(q, m.type, m.label, m.summary, m.keywords, m.app))).map(slimA);
       const triggers = kind === 'actions' ? [] : triggerMetas().filter((m) => (!cat || m.category === cat) && (!q || matches(q, m.type, m.label, m.summary, m.keywords))).map(slimT);
       return {
         categories: CATEGORIES.map(([key, label]) => ({ key, label })),
         trigger_categories: TRIGGER_CATEGORIES.map(([key, label]) => ({ key, label })),
         actions,
         triggers,
-        counts: { actions: actionMetas().length, triggers: triggerTypes().length },
+        counts: { actions: visible.length, triggers: triggerTypes().length },
         ...(compact ? {} : { functions: functionDocs() }),
       };
     });

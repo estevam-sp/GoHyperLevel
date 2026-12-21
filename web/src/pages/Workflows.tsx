@@ -43,6 +43,7 @@ const { WorkflowCanvas } = lazyPages(() => import('../workflow-canvas/WorkflowCa
 import { NoteStepFields } from './NotesPlus';
 import { MoreFields, useSimple } from '../areas/fields';
 import { changedFieldValues, hasStepMore, splitCatalogFields, stepMoreValues } from '../areas/marketing-fields';
+import { useFolego } from './FolegoAgenda';
 import { ALL_FOLDERS, inWorkflowFolder, WorkflowFolderBar, type WorkflowFolderFilter } from './WorkflowFolders';
 
 /** German labels (message ids of the workflows catalog); shown through t(). */
@@ -846,6 +847,7 @@ function TriggerConfig({ wf, set, ctx }: { wf: any; set: (trigger: any) => void;
 }
 
 export function WorkflowEditor({ id }: { id: string }) {
+  const folego = useFolego();
   const t = useT('workflows');
   const wf = useLoad(() => api.get(`/api/workflows/${id}`), [id]);
   const runs = useLoad(() => api.get(`/api/workflows/${id}/runs`), [id]);
@@ -1063,6 +1065,9 @@ export function WorkflowEditor({ id }: { id: string }) {
             <Input value={w.name} onChange={(v) => update({ name: v })} />
           </Field>
           <Check checked={!!w.settings?.allow_reentry} onChange={(v) => update({ settings: { ...w.settings, allow_reentry: v } })} label={t('Kontakte dürfen den Workflow mehrfach durchlaufen')} />
+          {folego && (
+            <Check checked={!!w.settings?.folego_stop_on_reply} onChange={(v) => update({ settings: { ...w.settings, folego_stop_on_reply: v } })} label={'Parar quando o card for para “Respondeu” ou qualquer etapa depois' /* i18n-ignore */} />
+          )}
           <Check checked={!!w.settings?.stop_on_error} onChange={(v) => update({ settings: { ...w.settings, stop_on_error: v } })} label={t('Bei Fehler anhalten (sonst nächster Schritt)')} />
           <MoreFields id="wf-settings" label={t('Fehlerbehandlung')} values={[w.settings?.on_error_workflow_id, w.settings?.error_bell, w.settings?.error_email]}>
             <ErrorSettings w={w} update={update} />

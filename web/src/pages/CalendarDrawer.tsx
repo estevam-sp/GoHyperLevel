@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FolegoContactSearch, useFolego } from './FolegoAgenda';
 import { ApiError, api, money } from '../api';
 import { Badge, Check, Field, Input, Link, Modal, Select, Spinner, Textarea, act, navigate, toast, toastError, useLoad } from '../ui';
 import { fmtDate, fmtTime, useT } from '../i18n';
@@ -223,6 +224,7 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
   const [busy, setBusy] = useState(false);
   const cal = calendars.find((c) => c.id === f.calendar_id);
   const simple = useSimple();
+  const folego = useFolego();
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
@@ -347,11 +349,29 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
       ) : contact ? (
         <div className="cv-picked">
           <strong>{[contact.first_name, contact.last_name].filter(Boolean).join(' ') || contact.email}</strong>
-          <span className="muted small">{contact.email || contact.phone}</span>
+          <span className="muted small">{folego ? [contact.company, contact.phone, contact.stage].filter(Boolean).join(' · ') : contact.email || contact.phone}</span>
           <button type="button" className="btn small ghost" onClick={() => setContact(null)}>
             {t('Ändern')}
           </button>
         </div>
+      ) : folego ? (
+        // Fork: busca por nome, empresa ou telefone, com a etapa do funil; cadastro novo só se pedir.
+        <>
+          <FolegoContactSearch onPick={setContact} />
+          <MoreFields id="book-new-contact" label={t('Neuen Kontakt anlegen')} values={Object.values(fresh)}>
+            <div className="grid2">
+              <Field label={t('Vorname')}>
+                <Input value={fresh.first_name} onChange={(v) => setFresh({ ...fresh, first_name: v })} />
+              </Field>
+              <Field label={t('Telefon')}>
+                <Input type="tel" value={fresh.phone} onChange={(v) => setFresh({ ...fresh, phone: v })} />
+              </Field>
+              <Field label={t('E-Mail')}>
+                <Input type="email" value={fresh.email} onChange={(v) => setFresh({ ...fresh, email: v })} />
+              </Field>
+            </div>
+          </MoreFields>
+        </>
       ) : (
         <>
           <Field label={t('Kontakt suchen')}>

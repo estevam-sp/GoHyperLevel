@@ -5,7 +5,7 @@ import { denyUnless, permits, resolve } from '../services/record-access.js';
 import { bad, notFound } from '../core/http.js';
 import { now } from '../core/util.js';
 import { getOrCreateConversation } from '../services/messaging.js';
-import { ROBOT, splitBook } from '../services/folego-sdr.js';
+import { ROBOT, splitBook, usesBanned } from '../services/folego-sdr.js';
 import { BOT_SCHEMA, contactBlock, handoffAfter, handoffBefore, parseBotOutput, transcript } from '../services/ai-context.js';
 import { addTags, getContact, logActivity } from '../services/contacts.js';
 import { transcribe } from '../services/voice-engine.js';
@@ -22,7 +22,7 @@ const MAX_REPLIES = 15;
 const HUMAN = /\b(atendente|humano|pessoa de verdade|falar com (algu[eé]m|uma pessoa|um consultor)|me liga|me ligue)\b/i;
 const OFF_BY = { team: 'Alguém do time respondeu', limit: `Limite de ${MAX_REPLIES} respostas`, send: 'O WhatsApp não aceitou o envio' };
 
-const TASK = (company: string) => `Tarefa: você é o SDR (pré-vendas) da empresa ${company} e responde agora pelo WhatsApp. O objetivo é entender o lead e, só quando fizer sentido, chamar para uma conversa com um especialista.
+const TASK = (company: string, plain = false) => `Tarefa: você é o SDR (pré-vendas) da empresa ${company} e responde agora pelo WhatsApp. O objetivo é entender o lead e, só quando fizer sentido, chamar para uma conversa${plain ? '' : ' com um especialista'}.
 Como conversar:
 - Português do Brasil, jeito de gente no WhatsApp: 1 a 2 frases curtas, sem markdown, sem "prezado", no máximo um emoji de vez em quando.
 - Primeiro responda ou reaja ao que a pessoa acabou de dizer. Depois faça UMA pergunta, fácil de responder, que puxe a conversa.
@@ -122,6 +122,18 @@ export const waAiModule: Module = {
       return true;
     };
 
+    /** Envia um item da biblioteca como prova; falha não derruba a conversa. */
+    const sendProof = async (loc: string, contactId: string, itemId: string, name: string) => {
+      try {
+        const item = db.get('SELECT file, mime FROM evo_library WHERE location_id = ? AND id = ?', loc, itemId);
+        if (!item) return;
+        const buf = await readFile(join(app.config.dataDir, 'evo-media', basename(String(item.file))));
+        await app.services.waSendMedia?.(loc, { contactId, buf, mime: item.mime, name, source: SOURCE });
+      } catch (e) {
+        console.error('[wa-ai] prova', (e as Error).message);
+      }
+    };
+
     /** Uma resposta (ou a passagem para o time) para o que o cliente escreveu desde a última. */
     const turn = async (loc: string, convId: string) => {
       const st = row(convId);
@@ -130,8 +142,9 @@ export const waAiModule: Module = {
       const conv = conversation(loc, convId);
       // Fork: só existe na subconta com o "SDR agenda" do funil ligado; nas demais nada muda.
       const funil = app.services.funilSdr?.(loc, conv.contact_id);
-      // No funil, as mensagens da própria cadência (Workflow) não contam como alguém do time.
-      const automatic = (m: any) => String(m.source).startsWith(`${SOURCE} ·`) || (!!funil && String(m.source).startsWith('Workflow'));
+      // Na subconta do funil (flag), texto ou mídia enviados por automação nunca contam como alguém do time – com ou sem o SDR do funil.
+      const ownAutomation = !!funil || app.services.flags.enabled('folego_funil', { locationId: loc });
+      const automatic = (m: any) => String(m.source).startsWith(`${SOURCE} ·`) || (ownAutomation && String(m.source).startsWith('Workflow'));
       const fromTeam = (list: any[]) => list.some((m) => m.direction === 'out' && m.status !== 'draft' && m.created_at > st.since && !automatic(m));
       let list = messages();
       if (fromTeam(list)) return void stop(convId, OFF_BY.team);
@@ -148,7 +161,8 @@ export const waAiModule: Module = {
       if (!(await hear(loc, pending))) return handoff('O cliente mandou um áudio e a IA não conseguiu ouvir: escute e responda');
       const text = pending.map((m) => m.body).join('\n');
       if (funil && ROBOT.test(text)) {
-        await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: funil.robotReply, source: SOURCE });
+        // Só responde se a empresa escreveu um texto próprio para isso; o padrão é não responder e chamar o dono.
+        if (funil.robotReply) await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: funil.robotReply, source: SOURCE });
         return handoff('Perguntaram se é um robô');
       }
       if (HUMAN.test(text) || handoffBefore(text, { keywords: [], botReplies: 0, maxReplies: MAX_REPLIES })) return handoff('A pessoa pediu para falar com alguém');
@@ -157,12 +171,15 @@ export const waAiModule: Module = {
       let raw: string;
       try {
         const history = list.map((m) => (automatic(m) ? { ...m, source: 'KI-Assistent' } : m));
-        const user = [contactBlock({ first_name: contact.first_name, last_name: contact.last_name }), transcript(history as any[], app.location(loc)?.timezone || 'America/Sao_Paulo', 20), funil?.task ?? TASK(app.location(loc)!.name)].join('\n\n');
-        raw = (await app.services.aiRun({ locationId: loc, purpose: 'chat_bot', user, schema: funil?.schema ?? BOT_SCHEMA, contactId: contact.id, conversationId: convId })).text;
+        const user = [contactBlock({ first_name: contact.first_name, last_name: contact.last_name }), transcript(history as any[], app.location(loc)?.timezone || 'America/Sao_Paulo', 20), funil?.task ?? TASK(app.location(loc)!.name, ownAutomation)].join('\n\n');
+        const ask = async (prompt: string) => (await app.services.aiRun({ locationId: loc, purpose: 'chat_bot', user: prompt, schema: funil?.schema ?? BOT_SCHEMA, contactId: contact.id, conversationId: convId })).text as string;
+        raw = await ask(user);
+        const word = funil && usesBanned(raw, funil.banned);
+        if (word) raw = await ask(`${user}\n\nA resposta anterior usou a palavra proibida "${word}". Escreva de novo sem ela.`);
       } catch (e) {
         return handoff(`IA indisponível: ${(e as Error).message}`);
       }
-      const answer = funil ? splitBook(raw) : { raw, book: null };
+      const answer = funil ? splitBook(raw) : { raw, book: null, proof: '' };
       const parsed = parseBotOutput(answer.raw);
       if (!parsed.ok) return handoff('A IA devolveu uma resposta inválida');
       if (handoffAfter(parsed.value, 0.4)) return handoff(parsed.value.handoff_reason || 'A IA não teve segurança para responder');
@@ -170,9 +187,19 @@ export const waAiModule: Module = {
       if (!row(convId)?.active) return;
       list = messages();
       if (fromTeam(list)) return void stop(convId, OFF_BY.team);
-      const reply = (answer.book && funil?.book(answer.book)) || parsed.value.reply;
-      const sent = await app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body: reply, source: SOURCE });
+      const booked = answer.book && funil?.book(answer.book);
+      const reply = booked || parsed.value.reply;
+      // SDR do funil: até duas mensagens curtas, com a prova no meio. Nas demais, uma só, como sempre.
+      const [first, ...rest] = funil && !booked ? String(reply).split(/\n\s*\n/).filter((x: string) => x.trim()) : [reply];
+      const second = rest.join('\n\n');
+      // Na subconta do funil o WhatsApp mostra "digitando" por um tempo proporcional ao texto.
+      const typing = (body: string) => (ownAutomation && delay() > 0 ? { delay: Math.min(6000, 1000 + body.length * 45) } : {});
+      const say = (body: string) => app.services.waOverride?.(loc, { contactId: contact.id, channel: 'whatsapp', body, source: SOURCE, ...typing(body) });
+      const sent = await say(first ?? reply);
       if (!sent || sent.status === 'failed') return handoff(sent?.error || OFF_BY.send);
+      const proof = answer.proof ? funil?.proof(answer.proof) : undefined;
+      if (proof) await sendProof(loc, contact.id, proof.id, proof.name);
+      if (second) await say(second);
       db.run('UPDATE wa_ai SET replies = replies + 1 WHERE conversation_id = ?', convId);
       if (parsed.value.buying_intent && !(contact.tags ?? []).includes(HOT_TAG)) {
         addTags(app, loc, contact.id, [HOT_TAG]);

@@ -370,4 +370,5 @@ export default {
   'Mit Microsoft (Outlook) verbinden': 'Connect with Microsoft (Outlook)',
   // accessibility: names of controls without a visible label
   Feldtyp: 'Field type',
+  'Gespeichert – zum Ändern ausfüllen': 'Saved – fill in to change',
 } satisfies Catalog;

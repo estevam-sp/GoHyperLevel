@@ -191,6 +191,14 @@ export const evolutionWaModule: Module = {
       if (n.status !== 'open') throw bad(`O número “${n.label}” está desconectado (Configurações → Canais)`);
       await evo('POST', `/message/sendText/${n.instance}`, { number: to, text });
     };
+    // Aviso para a equipe: o eco deste envio não pode virar contato/conversa (ver receive).
+    const teamEcho = new Map<string, number>();
+    const echoKey = (numberId: string, digits: string, text: string) => `${numberId}|${digits.slice(-8)}|${text.trim()}`;
+    app.services.evoTeamSend = async (numberId: string, to: string, text: string) => {
+      for (const [k, until] of teamEcho) if (until < Date.now()) teamEcho.delete(k);
+      if (!to.endsWith('@g.us')) teamEcho.set(echoKey(numberId, to, text), Date.now() + 600_000);
+      await app.services.evoSend(numberId, to, text);
+    };
     app.services.evoGroups = async (numberId: string): Promise<{ id: string; name: string }[]> => {
       const n = db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE id = ?', numberId);
       if (!n || n.status !== 'open') return [];
@@ -286,6 +294,8 @@ export const evolutionWaModule: Module = {
       source?: string;
       ignoreDnd?: boolean;
       numberId?: string;
+      /** Milissegundos de "digitando…" antes do texto sair. */
+      delay?: number;
     }
     const deliver = async (loc: string, input: Outgoing) => {
       const list = connected(loc);
@@ -297,7 +307,7 @@ export const evolutionWaModule: Module = {
       const text = String(input.body ?? '').trim();
       if (!input.media && !text) throw bad('Mensagem vazia');
       if (text.length > TEXT_MAX) throw bad(`Mensagem longa demais: ${text.length} de no máximo ${TEXT_MAX} caracteres`);
-      const number = pickNumber(loc, c.id, list, input.numberId);
+      const number = pickNumber(loc, c.id, list, input.numberId ?? (input.source === 'Workflow' ? app.services.funilAutoNumber?.(loc) : undefined));
       const kind = input.media ? kindOfMime(input.media.mime) : undefined;
       const body = text || (kind ? KIND_LABEL[kind] : '');
       const conversationId = getOrCreateConversation(app, loc, c.id);
@@ -324,7 +334,7 @@ export const evolutionWaModule: Module = {
             kind === 'audio'
               ? await evo<any>('POST', `/message/sendWhatsAppAudio/${number.instance}`, { number: to, audio: b64 }, 60_000)
               : await evo<any>('POST', `/message/sendMedia/${number.instance}`, { number: to, mediatype: kind, mimetype: input.media.mime, caption: text, media: b64, fileName: input.media.name }, 120_000);
-        } else r = await evo<any>('POST', `/message/sendText/${number.instance}`, { number: to, text });
+        } else r = await evo<any>('POST', `/message/sendText/${number.instance}`, { number: to, text, ...(input.delay ? { delay: input.delay } : {}) });
         const keyId = String(r?.key?.id ?? '') || null;
         // O webhook da própria mensagem pode chegar antes desta linha: some com a cópia "celular" para não duplicar.
         if (keyId) db.run('DELETE FROM messages WHERE location_id = ? AND external_id = ? AND id != ?', loc, `evo:${number.id}:${keyId}`, msg.id);
@@ -347,6 +357,14 @@ export const evolutionWaModule: Module = {
     app.services.waOverride = async (loc: string, input: { contactId: string; channel: MetaChannel; body?: string; template?: unknown; userId?: string; source?: string; ignoreDnd?: boolean; numberId?: string }) => {
       if (input.channel !== 'whatsapp' || input.template || !enabled() || !connected(loc).length) return undefined;
       return deliver(loc, input);
+    };
+
+    /** Fork: mídia vinda de outro módulo (ex.: foto de produto da loja) – guarda uma cópia e envia pelo número conectado. */
+    app.services.waSendMedia = async (loc: string, input: { contactId: string; buf: Buffer; mime: string; name: string; caption?: string; source?: string }) => {
+      if (!enabled() || !connected(loc).length) return undefined;
+      const mime = input.mime.split(';')[0].trim().toLowerCase();
+      if (!MEDIA_MIME.test(mime) || !input.buf.length || input.buf.length > MEDIA_MAX) throw bad('Arquivo de mídia inválido ou grande demais');
+      return deliver(loc, { contactId: input.contactId, body: input.caption, media: { file: saveFile(input.buf, mime), mime, name: input.name }, source: input.source });
     };
 
     // --- biblioteca de mídia (fotos e vídeos prontos para o follow-up) ------------------------
@@ -475,6 +493,9 @@ export const evolutionWaModule: Module = {
           if (!label) throw new Error('Informe o nome da mídia na biblioteca');
           const lib = libraryByLabel(run.location_id, label);
           if (!lib) throw new Error(`Mídia “${label}” não encontrada na biblioteca`);
+          // Fork: limite diário e janela de envio (só com a flag e o interruptor ligados); espera e tenta de novo.
+          const gate = app.services.funilGate?.(run.location_id);
+          if (gate && !gate.ok) return { result: gate.reason, wait_until: gate.until, stay: true };
           const caption = render(String(step.caption ?? ''), vars);
           const r: any = await deliver(run.location_id, { contactId: run.contact_id, body: caption, media: { file: lib.file, mime: lib.mime, name: lib.name || lib.label }, source: 'Workflow' });
           if (r.status === 'failed') throw new Error(r.error);
@@ -516,6 +537,7 @@ export const evolutionWaModule: Module = {
       if (!keyId) return false;
       const body = messageText(data?.message);
       if (!body) return false;
+      if (fromMe && (teamEcho.get(echoKey(n.id, digits, body)) ?? 0) > Date.now()) return false;
       const loc = n.location_id;
       const externalId = `evo:${n.id}:${keyId}`;
       if (db.get('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId)) return false;

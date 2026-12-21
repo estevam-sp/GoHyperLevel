@@ -8,6 +8,8 @@ import { MoreFields } from '../areas/fields';
 import { lazyPages } from '../lazy';
 import { SortableGrid } from '../sortable/Sortable';
 import './AiAssistant.css';
+import { useFolego } from './FolegoAgenda';
+import { FolegoSdr } from './FolegoSdr';
 // "Termin buchen" of the chat bot – a part of the calendar view's chunk (docs/booking.md#ai-books-appointments).
 const { AiBookingSettings } = lazyPages(() => import('./AiBookingSettings'), 'AiBookingSettings');
 
@@ -49,6 +51,7 @@ function useAiStatus() {
 const PERSONA_PT = 'Cordial, direto e natural, tratando por “você”. Mensagens curtas, uma pergunta por vez, sem “prezado” e sem tom de robô.'; /* i18n-ignore */
 
 export function AiSettings() {
+  const folego = useFolego();
   const info = useLoad(() => api.get<any>('/api/ai/settings'), []);
   const [s, setS] = useState<any>();
   const [key, setKey] = useState('');
@@ -98,7 +101,7 @@ export function AiSettings() {
     </p>
   );
   return (
-    <div style={{ maxWidth: 860 }}>
+    <div style={{ maxWidth: tab === 'folego' ? 1180 : 860 }}>
       <div className="card ai-status" data-tour="ai-status">
         <Icon name="ai" size={20} />
         <div className="grow">
@@ -124,10 +127,12 @@ export function AiSettings() {
           ['knowledge', 'Wissen'],
           ['bot', 'Live-Chat-Bot'],
           ['usage', 'Nutzung & Limit'],
+          ...(folego ? ([['folego', 'SDR do funil']] as [string, string][]) : []) /* i18n-ignore */,
         ]}
         value={tab}
         onChange={setTab}
       />
+      {tab === 'folego' && folego && <FolegoSdr />}
       {tab === 'setup' && (
         <>
           <div className="card ai-sec">

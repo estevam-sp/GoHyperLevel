@@ -138,7 +138,7 @@ function EmailSms() {
                 <Input value={e.user} onChange={(v) => setE({ user: v })} autoComplete="off" />
               </Field>
               <Field label={t('Passwort')}>
-                <Input type="password" value={e.pass} onChange={(v) => setE({ pass: v })} autoComplete="new-password" />
+                <Input type="password" value={e.pass === '••••••' ? '' : (e.pass ?? '')} onChange={(v) => setE({ pass: v || (loc.data?.settings?.email?.pass ? '••••••' : '') })} autoComplete="new-password" placeholder={e.pass === '••••••' ? t('Gespeichert – zum Ändern ausfüllen') : ''} />
               </Field>
             </div>
             <MoreFields id="settings-smtp" values={[e.port, e.fromName, e.replyTo]}>

@@ -1,0 +1,23 @@
+/* Fork Fôlego: reuniões dentro do lead e ficha do contato em tela cheia. */
+.fa-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fa-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.fa-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fa-card { margin-top: 6px; }
+.fa-card .btn { width: 100%; justify-content: center; }
+.fa-chat { padding: 8px 0; }
+.fa-chat summary { cursor: pointer; font-weight: 600; }
+.fa-found { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.fa-found button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fa-found button:hover, .fa-found button:focus-visible { border-color: var(--brand); }
+
+/* Ficha do contato: dados | conversa | negócio e reuniões, usando a largura toda. */
+.fcontact { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(260px, 340px); gap: 16px; align-items: start; }
+.fcontact > * { min-width: 0; max-width: none !important; margin: 0; }
+.fcontact .timeline { max-height: calc(100vh - 260px); overflow-y: auto; }
+@media (max-width: 1200px) {
+  .fcontact { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+  .fcontact > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .fcontact { grid-template-columns: minmax(0, 1fr); }
+}

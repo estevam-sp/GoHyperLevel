@@ -370,4 +370,5 @@ export default {
   'Mit Microsoft (Outlook) verbinden': 'Conectar com Microsoft (Outlook)',
   // accessibility: names of controls without a visible label
   Feldtyp: 'Tipo de campo',
+  'Gespeichert – zum Ändern ausfüllen': 'Senha salva – preencha para trocar',
 } satisfies Catalog;

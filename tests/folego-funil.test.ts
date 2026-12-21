@@ -48,3 +48,19 @@ describe('funil Fôlego – limite e janela', () => {
     expect(d.getTime()).toBeGreaterThanOrEqual(Date.parse('2026-12-17T01:00:00Z'));
   });
 });
+
+describe('funil Fôlego – reunião marcada move o card', () => {
+  it('com a flag e a cadência por código desligada, o card vai para "Reunião agendada"', async () => {
+    expect((await t.api.put('/api/folego-funil/settings', { cadence_on: true })).status).toBe(200); // cria o funil
+    expect((await t.api.put('/api/folego-funil/settings', { cadence_on: false })).status).toBe(200);
+    const pipe = (await t.api.get('/api/pipelines')).data.find((p: any) => p.stages.some((s: any) => s.name === 'Reunião agendada'));
+    const contact = (await t.api.post('/api/contacts', { first_name: 'Rita', phone: '+5511988887777' })).data;
+    const opp = (await t.api.post('/api/opportunities', { pipeline_id: pipe.id, contact_id: contact.id })).data;
+    const cal = (await t.api.post('/api/calendars', { name: 'Reunião', duration: 30 })).data;
+    const r = await t.api.post('/api/appointments', { calendar_id: cal.id, contact_id: contact.id, start: new Date(Date.now() + 3 * 864e5).toISOString(), force: true });
+    expect(r.status).toBe(200);
+    await new Promise((done) => setTimeout(done, 100));
+    const moved = t.app.db.get('SELECT stage_id FROM opportunities WHERE id = ?', opp.id)!.stage_id;
+    expect(moved).toBe(pipe.stages.find((s: any) => s.name === 'Reunião agendada').id);
+  });
+});
