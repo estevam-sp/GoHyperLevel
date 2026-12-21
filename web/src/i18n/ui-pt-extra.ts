@@ -1,5 +1,6 @@
 // Fork Fôlego: textos fixos que faltavam em ui-pt.ts (Conversas, equipe, IA, pontuação). Acrescente aqui.
 export const UI_PT_EXTRA: Record<string, string> = {
+  'Werbekonten (Meta & Google Ads)': 'Contas de anúncios (Meta e Google Ads)',
   // Fork: conexão do Meta Ads.
   "Token von Hand": "Token inserido à mão",
   "und": "\u00a0e\u00a0",

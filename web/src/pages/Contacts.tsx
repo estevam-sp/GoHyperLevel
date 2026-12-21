@@ -26,6 +26,7 @@ import { Later, PageSuspense, lazyPages } from '../lazy';
 import { IMPORT_CONSENT_DEFAULT, ImportConsentFields, type ImportConsent } from './ConsentKit';
 import { useT } from '../i18n';
 import { readCsvFile } from '../csv-file';
+import { FolegoImport } from './FolegoImport'; // Fork
 import { MoreFields, useSimple, useSimpleColumns } from '../areas/fields';
 import { CONTACT_COLUMNS, CONTACT_ESSENTIAL, CONTACT_MAIN_FIELDS } from '../areas/easy-core';
 import '../areas/easy-core.css';
@@ -89,6 +90,7 @@ function NewContact({ onClose, onSaved }: { onClose: () => void; onSaved: (c: an
 
 function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const t = useT('contacts');
+  const folego = useFolego(); // Fork
   const [csv, setCsv] = useState('');
   const [tags, setTags] = useState('');
   const [wf, setWf] = useState(false);
@@ -126,6 +128,8 @@ function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => voi
         </p>
       ) : (
         <>
+          {folego ? <FolegoImport onCsv={setCsv} /> : (
+          <>
           <p className="muted">{t('Kopfzeile mit z. B. Vorname, Nachname, E-Mail, Telefon, Firma, Tags. GHL-Exporte werden erkannt. Doppelte E-Mails/Telefonnummern werden zusammengeführt.')}</p>
           <Field label={t('Datei')}>
             <input type="file" accept=".csv,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; setCsv(f ? await readCsvFile(f) : ''); }} />
@@ -133,6 +137,8 @@ function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => voi
           <Field label={t('…oder einfügen')}>
             <Textarea value={csv} onChange={setCsv} rows={6} placeholder={t('Vorname,Nachname,E-Mail')} />
           </Field>
+          </>
+          )}
           <Field label={t('Allen diese Tags geben (Komma-getrennt)')}>
             <Input value={tags} onChange={setTags} placeholder="import-2026" />
           </Field>

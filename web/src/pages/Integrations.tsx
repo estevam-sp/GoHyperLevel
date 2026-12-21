@@ -5,6 +5,8 @@ import { useSession } from '../session';
 import { Badge, CodeBox, Empty, Modal, PageHead, Spinner, Tabs, navigate, useLoad, useRoute } from '../ui';
 import { SignupLink } from '../referrals';
 import { SortableGrid } from '../sortable/Sortable';
+import { useFolego } from './FolegoAgenda'; // Fork
+import { AppDetail, AppGrid } from './FolegoAppGrid'; // Fork
 
 /** Integrations catalogue: Agentur → Integrationen → Katalog and the sub-account's "Apps" page. */
 
@@ -101,6 +103,8 @@ export function IntegrationsCatalog({ agency, after }: { agency: boolean; after?
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Item | null>(null);
+  const folego = useFolego() && !agency; // Fork
+  const [picked, setPicked] = useState(''); // Fork
   const items = data.data?.items ?? [];
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -111,6 +115,46 @@ export function IntegrationsCatalog({ agency, after }: { agency: boolean; after?
   const cats = data.data.categories.filter((c) => items.some((i) => i.category === c));
   const n = (s: Status) => items.filter((i) => i.status === s).length;
   const canSetup = (i: Item) => !!setupTarget(i, agency) && (agency || session.user.role === 'admin' || i.scope !== 'agency');
+  if (folego) {
+    const tile = (i: Item) => ({ key: i.key, name: i.name, icon: i.icon, on: i.status === 'ok' });
+    const app = items.find((i) => i.key === picked);
+    if (app)
+      return (
+        <AppDetail
+          app={tile(app)}
+          back={() => setPicked('')}
+          sub={app.category}
+          action={
+            canSetup(app) ? (
+              <button className="btn" onClick={() => navigate(setupTarget(app, agency)!)}>
+                {app.status === 'ok' ? 'Gerenciar' : 'Conectar'}
+              </button>
+            ) : undefined
+          }
+        >
+          <div className="card">
+            <p style={{ marginTop: 0 }}>{app.description}</p>
+            <p>
+              <Badge tone={STATUS[app.status][1]}>{STATUS[app.status][0]}</Badge> <span className="muted small">{app.detail}</span>
+            </p>
+            <button className="btn small secondary" onClick={() => setOpen(app)}>
+              {app.guide?.length ? 'Anleitung' : 'Details'}
+            </button>{' '}
+            <SignupLink id={app.key} />
+          </div>
+          {open && <Guide item={open} agency={agency} onClose={() => setOpen(null)} />}
+        </AppDetail>
+      );
+    return (
+      <div className="integ">
+        <div className="integ-toolbar">
+          <input type="search" placeholder="Suchen: Stripe, WhatsApp, Zapier …" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Integrationen durchsuchen" />
+        </div>
+        {shown.length ? <AppGrid apps={shown.map(tile)} onOpen={setPicked} /> : <Empty>Keine Integration passt zur Suche.</Empty>}
+        {after?.(q)}
+      </div>
+    );
+  }
   return (
     <div className="integ">
       <div className="integ-summary" data-tour="integ-summary">
