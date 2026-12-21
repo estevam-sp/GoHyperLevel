@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useFolego } from './FolegoAgenda'; // Fork
 import { Icon } from '../icons';
 import { api, dt } from '../api';
-import { Badge, Check, Empty, Field, Input, Link, Modal, PageHead, Select, Spinner, Stat, TagInput, Textarea, act, confirmAsk, useLoad } from '../ui';
+import { Badge, Check, Empty, Field, Input, Link, Modal, PageHead, Select, Spinner, Stat, TagInput, Textarea, act, confirmAsk, useLoad, navigate } from '../ui';
 import { Callout, Fold, Item, Panel, StatusBadge } from './CreatorKit';
 import { SortableGrid } from '../sortable/Sortable';
 
@@ -297,6 +298,7 @@ function TestBox({ rules }: { rules: number }) {
 function Diagnose() {
   const [checks, setChecks] = useState<{ ok: boolean; label: string; detail: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const folego = useFolego(); // Fork
   const run = async () => {
     setBusy(true);
     const r = await act(() => api.get('/api/ig-comments/diagnose'));
@@ -320,6 +322,11 @@ function Diagnose() {
           <span className="muted small" style={{ display: 'block' }}>{c.detail}</span>
         </p>
       ))}
+      {folego && checks?.some((c) => !c.ok) && (
+        <button className="btn" style={{ marginTop: 12 }} onClick={() => (sessionStorage.setItem('pghl-conexao', 'meta'), navigate('connections?reconectar=1'))}>
+          Reconectar o Instagram {/* i18n-ignore */}
+        </button>
+      )}
     </div>
   );
 }

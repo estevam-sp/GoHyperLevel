@@ -5,6 +5,7 @@ import { api, currentLocation } from '../api';
 import { Input, Link, Select, Spinner, Textarea, act, confirmAsk, toast, useLoad } from '../ui';
 import { ChannelMedia, useMoreChannels } from './ChannelInbox';
 import { useT } from '../i18n';
+import { useFolego } from './FolegoAgenda'; // Fork
 import { DraftOffer, finishDraft, useDraftFill, type ComposerDraft } from './MsgDrafts';
 
 /**
@@ -51,6 +52,7 @@ export function MessageMedia({ m }: { m: any }) {
 /** Image, audio, video, file or map link of an inbound WhatsApp/Messenger/Instagram message. */
 function MessageFile({ m }: { m: any }) {
   const [broken, setBroken] = useState(false);
+  const folego = useFolego(); // Fork
   let a: any = m?.meta_media;
   if (typeof a === 'string') {
     try {
@@ -71,18 +73,34 @@ function MessageFile({ m }: { m: any }) {
   // Fork: mídia de números conectados por QR code (modules/evolution-wa.ts) fica no próprio servidor.
   const src = `/api/messages/${a.evo ? 'evo-media' : 'meta/media'}/${encodeURIComponent(m.id)}?locationId=${encodeURIComponent(currentLocation())}`;
   if (broken) return <div className="media-link muted">{a.evo ? 'Mídia indisponível' : 'Datei bei Meta nicht mehr verfügbar'}</div>;
+  const baixar = folego && a.evo ? <a className="media-link" href={src} download={a.filename || ''}>⬇ Baixar</a> : null; // Fork
   if (a.kind === 'image' || a.kind === 'sticker') {
     return (
+      <>
       <a href={src} target="_blank" rel="noreferrer" className="media-wrap">
         <img className={`media-img${a.kind === 'sticker' ? ' sticker' : ''}`} src={src} alt={a.kind === 'sticker' ? 'Sticker' : 'Bild'} loading="lazy" onError={() => setBroken(true)} />
       </a>
+      {a.kind === 'image' && baixar}
+      </>
     );
   }
-  if (a.kind === 'audio') return <audio className="media-audio" controls preload="none" src={src} onError={() => setBroken(true)} />;
-  if (a.kind === 'video') return <video className="media-video" controls preload="none" src={src} onError={() => setBroken(true)} />;
+  if (a.kind === 'audio')
+    return (
+      <>
+        <audio className="media-audio" controls preload="none" src={src} onError={() => setBroken(true)} />
+        {baixar}
+      </>
+    );
+  if (a.kind === 'video')
+    return (
+      <>
+        <video className="media-video" controls preload="none" src={src} onError={() => setBroken(true)} />
+        {baixar}
+      </>
+    );
   return (
     <a className="media-link" href={src} target="_blank" rel="noreferrer">
-      <Icon name="file" size={14} /> {a.filename || 'Datei öffnen'}
+      <Icon name="file" size={14} /> {a.filename || (folego ? 'Abrir arquivo' : 'Datei öffnen')}
     </a>
   );
 }

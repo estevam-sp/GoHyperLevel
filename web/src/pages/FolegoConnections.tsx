@@ -24,12 +24,12 @@ export function FolegoConnections() {
   const open = (key: string) => (sessionStorage.setItem(LAST, key), setPicked(key));
   if (folego) {
     const apps = [
-      { key: 'google-agenda', name: 'Google Agenda', icon: 'calendar', body: <div className="card"><CalendarConnections /></div> },
+      { key: 'google-agenda', name: 'Google Agenda', icon: 'calendar', desc: 'Reuniões e horários livres', body: <div className="card"><CalendarConnections /></div> },
       ...(channels
         ? [
-            { key: 'whatsapp', name: 'WhatsApp', icon: 'whatsapp', body: <EvolutionNumbersCard /> },
-            { key: 'meta', name: 'Facebook e Instagram', icon: 'instagram', body: <><MetaPagesCard /><SocialCommentsSettings /><MetaSettings /></> },
-            { key: 'ads', name: 'Contas de anúncios', icon: 'attribution', body: <AdsConnections accountsOnly /> },
+            { key: 'whatsapp', name: 'WhatsApp', icon: 'whatsapp', desc: 'Conversas pelo QR code', body: <><EvolutionNumbersCard /><FolegoFunilCard /></> },
+            { key: 'meta', name: 'Facebook e Instagram', icon: 'instagram', desc: 'Mensagens, comentários e leads', body: <><MetaPagesCard /><SocialCommentsSettings /><MetaSettings /></> },
+            { key: 'ads', name: 'Contas de anúncios', icon: 'attribution', desc: 'Resultados do Meta e Google Ads', body: <AdsConnections accountsOnly /> },
           ]
         : []),
     ];
@@ -41,11 +41,13 @@ export function FolegoConnections() {
         </AppDetail>
       );
     return (
-      <>
-        <PageHead title="Conexões" sub="Clique em um app para conectar." />
+      <div className="fapps-page">
+        <div className="fapps-top">
+          <h1>Conexões</h1>
+        </div>
+        <p className="muted">Clique em um app para conectar.</p>
         <AppGrid apps={apps} onOpen={open} />
-        {channels && <FolegoFunilCard />}
-      </>
+      </div>
     );
   }
   return (

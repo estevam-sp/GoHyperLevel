@@ -918,7 +918,7 @@ export const mcpModule: Module = {
           const valid = !!st && st.k === 'confirm' && st.p === principal && st.t === t.name && st.d === digest;
           const ans = valid ? confirmAnswer(t.name, params.inputResponses) : 'missing';
           if (ans === 'no') return { content: [{ type: 'text', text: 'Nicht ausgeführt: Der Nutzer hat abgelehnt oder nicht bestätigt.' }], isError: true };
-          if (ans !== 'yes') return { resultType: 'input_required', inputRequests: { confirm: confirmRequest(t, args) }, requestState: sealState(app.config.secret, { p: principal, t: t.name, d: digest, k: 'confirm' }) };
+          if (ans !== 'yes') return { resultType: 'input_required', inputRequests: { confirm: confirmRequest(t, args, process.env.PGHL_DEFAULT_LOOK === 'folego') }, requestState: sealState(app.config.secret, { p: principal, t: t.name, d: digest, k: 'confirm' }) };
         }
 
         const readToken = own && t.annotations.readOnlyHint ? token(16) : '';

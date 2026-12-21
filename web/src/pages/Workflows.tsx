@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import './folego-workflow-full.css'; // Fork
 import { Icon, type IconName } from '../icons';
 import { api, dt, name } from '../api';
 import { CanvasPin } from '../canvas/pin';
@@ -874,6 +875,7 @@ export function WorkflowEditor({ id }: { id: string }) {
   const [dirty, setDirty] = useState(false);
   const [openRun, setOpenRun] = useState<any>(null);
   const [testing, setTesting] = useState(false);
+  const [full, setFull] = useState(false); // Fork: editar em tela cheia
   // Builder tools of both editors: list ⇄ canvas, copy/paste/move/pause, validation issues on the steps (shown once saved).
   const [mode, setMode] = useEditorMode();
   const [checked, setChecked] = useState(false);
@@ -922,6 +924,11 @@ export function WorkflowEditor({ id }: { id: string }) {
   return (
     <>
       <PageHead title={w.name} sub={<Badge tone={w.status === 'active' ? 'green' : w.status === 'paused' ? 'yellow' : 'gray'}>{w.status === 'active' ? t('aktiv') : w.status === 'paused' ? t('pausiert') : t('Entwurf')}</Badge>}>
+        {folego && (
+          <button className="btn" onClick={() => (window.scrollTo(0, 0), setTab('builder'), setFull(true))}>
+            ✎ Editar {/* i18n-ignore */}
+          </button>
+        )}
         <Link to="workflows" className="btn secondary">
           {t('← Workflows')}
         </Link>
@@ -952,15 +959,32 @@ export function WorkflowEditor({ id }: { id: string }) {
           </button>
         </div>
       )}
-      {tab === 'builder' && (
+      {tab === 'builder' && !full && (
         <div className="wfc-builder-bar">
           <EditorToggle mode={mode} onChange={setMode} />
         </div>
       )}
       {tab === 'builder' && <StepOpsLayer ops={ops} banner={mode === 'list'} />}
-      {tab === 'builder' && mode === 'canvas' && (
+      {tab === 'builder' && (mode === 'canvas' || full) && (
+        <div className={full ? 'wf-full' : undefined}>
+          {full && (
+            <div className="wf-full-bar">
+              <button className="btn secondary" onClick={() => setFull(false)}>
+                ← Voltar {/* i18n-ignore */}
+              </button>
+              <strong>{w.name}</strong>
+              <span className="grow" />
+              <button className="btn secondary" onClick={() => (w.status === 'active' ? save({ status: 'paused' }) : confirmActivate(Object.keys(allIssues).length) && save({ status: 'active' }))}>
+                {w.status === 'active' ? t('Pausieren') : t('▶ Aktivieren')}
+              </button>
+              <button className="btn" disabled={!dirty} onClick={() => save()}>
+                {dirty ? t('Speichern') : t('Gespeichert ✓')}
+              </button>
+            </div>
+          )}
         <PageSuspense>
           <WorkflowCanvas
+            key={full ? 'full' : 'page'}
             workflowId={id}
             steps={w.steps}
             trigger={w.trigger}
@@ -981,8 +1005,9 @@ export function WorkflowEditor({ id }: { id: string }) {
             ops={ops}
           />
         </PageSuspense>
+        </div>
       )}
-      {tab === 'builder' && mode === 'list' && (
+      {tab === 'builder' && mode === 'list' && !full && (
         <div className="builder" style={{ gridTemplateColumns: '1fr 380px' }}>
           <div className="card" style={{ background: 'var(--bg)' }} onClick={() => setSel('trigger')} data-tour="wf-flow">
             <div className={`wf-step${sel === 'trigger' ? ' on' : ''}`} style={{ borderColor: 'var(--green)' }} data-tour="wf-trigger" {...pressable((e) => (e.stopPropagation(), setSel('trigger')))}>

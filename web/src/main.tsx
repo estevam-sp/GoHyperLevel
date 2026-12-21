@@ -50,6 +50,8 @@ const { Surveys } = lazyPages(() => import('./pages/Surveys'), 'Surveys');
 const { AppsHub } = lazyPages(() => import('./pages/Composio'), 'AppsHub');
 const { Reports } = lazyPages(() => import('./pages/Reports'), 'Reports');
 const { FolegoConnections } = lazyPages(() => import('./pages/FolegoConnections'), 'FolegoConnections'); // Fork
+const { Orcamentos } = lazyPages(() => import('./pages/FolegoProposta'), 'Orcamentos'); // Fork
+import { useFolego } from './pages/FolegoAgenda'; // Fork
 const { FolegoTeam } = lazyPages(() => import('./pages/FolegoTeam'), 'FolegoTeam'); // Fork
 const { FolegoProspect } = lazyPages(() => import('./pages/FolegoProspect'), 'FolegoProspect'); // Fork
 const { Accounting } = lazyPages(() => import('./pages/Accounting'), 'Accounting');
@@ -313,6 +315,8 @@ function Page({ route, session }: { route: string[]; session: Session }) {
       return <Dashboard />;
     case 'connections':
       return <FolegoConnections />;
+    case 'quotes':
+      return <Orcamentos />; // Fork
     case 'members':
       return <FolegoTeam />;
     case 'prospecting':
@@ -487,7 +491,11 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
   const cur = route[0] ?? (session.user.role === 'admin' ? adminHome(session.locations) : navFor(session).find((n) => n[0] !== 'group')?.[0] ?? 'dashboard');
   // Once the page is up and the browser is idle: the most used pages, so the first click needs no download.
   useEffect(() => whenIdle(() => ['dashboard', 'contacts', 'conversations', 'opportunities', 'calendars', 'tasks'].filter((r) => r !== cur && navFor(session).some((n) => n[0] === r)).forEach(preloadRoute), { delay: 6000 }), []);
+  const folego = useFolego(); // Fork: "Orçamentos" no menu só com a função ligada
   const nav = translateNav(t, navFor(session));
+  const depois = nav.findIndex((n) => n[0] === 'opportunities');
+  const ORCAMENTOS = 'Orçamentos';
+  if (folego && depois >= 0) nav.splice(depois + 1, 0, ['quotes', 'invoices', ORCAMENTOS, 'opportunities']);
   useEffect(() => void startNavSession(), []);
   useEffect(() => trackVisit(cur), [cur]);
   return (

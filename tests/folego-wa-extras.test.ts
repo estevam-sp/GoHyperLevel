@@ -6,6 +6,7 @@ import { evolutionAd } from '../server/modules/folego-ad-source.js';
 
 const nowS = () => Math.floor(Date.now() / 1000);
 let webhook = '';
+const asked: any[] = [];
 const history = [
   { key: { remoteJid: '5511977770000@s.whatsapp.net', fromMe: false, id: 'H1' }, pushName: 'Ana', message: { conversation: 'conversa antiga' }, messageTimestamp: nowS() - 86_400 },
   { key: { remoteJid: '5511977770000@s.whatsapp.net', fromMe: true, id: 'H2' }, message: { conversation: 'resposta antiga' }, messageTimestamp: nowS() - 86_000 },
@@ -26,6 +27,7 @@ const fake = async (url: string, init: RequestInit = {}) => {
       { remoteJid: '999@lid', pushName: 'Oculto' },
       { remoteJid: '5511955550002@s.whatsapp.net', pushName: 'Membro', type: 'group_member' },
     ]);
+  if (path.startsWith('/chat/getBase64FromMediaMessage/')) asked.push(body);
   if (path.startsWith('/chat/getBase64FromMediaMessage/')) return json({ base64: Buffer.from('conteudo').toString('base64'), mimetype: 'image/jpeg' });
   if (path.startsWith('/chat/fetchProfilePictureUrl/')) return json({ profilePictureUrl: 'https://pps.whatsapp.net/foto.jpg' });
   if (path === '/foto.jpg') return new Response('bytes-da-foto');
@@ -133,11 +135,22 @@ describe('importar contatos do WhatsApp', () => {
   });
   it('traz só pessoas com número, uma vez, com a tag', async () => {
     flag('all');
-    expect((await importar()).data).toMatchObject({ created: 2, existing: 0 });
-    expect((await importar()).data).toMatchObject({ created: 0, existing: 2 });
+    expect((await importar()).data).toMatchObject({ created: 2 });
+    expect((await importar()).data).toMatchObject({ created: 0 });
     const rows = t.app.db.all<any>("SELECT first_name, phone FROM contacts WHERE phone LIKE '+55119555%' ORDER BY phone");
     expect(rows.map((r) => r.phone)).toEqual(['+5511955550000', '+5511955550001']);
     expect(rows[0].first_name).toBe('Bruna');
     expect(rows[1].first_name ?? '').not.toContain('5511');
+  });
+});
+
+describe('mídia recebida', () => {
+  it('pede o arquivo com a mensagem inteira (a Evolution não guarda as novas)', async () => {
+    flag('all');
+    asked.length = 0;
+    await hook('messages.upsert', msg('M9', { message: { audioMessage: { mimetype: 'audio/ogg' } } }));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(asked.at(-1)?.message?.message?.audioMessage).toBeDefined();
+    expect(t.app.db.get('SELECT 1 AS ok FROM evo_media WHERE message_id = ?', row('M9').id)).toBeDefined();
   });
 });

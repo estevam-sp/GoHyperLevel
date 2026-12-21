@@ -144,6 +144,11 @@ export const evolutionWaModule: Module = {
       `,
     ],
     [
+      // Fork: a Evolution não guarda as mensagens novas; guardamos a da mídia para baixar o arquivo (agora ou depois).
+      '005-folego-midia',
+      `CREATE TABLE evo_raw (message_id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, raw TEXT NOT NULL);`,
+    ],
+    [
       // Fork Fôlego: foto de perfil guardada no servidor.
       '004-folego-foto',
       `CREATE TABLE evo_avatars (contact_id TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, file TEXT NOT NULL DEFAULT '', checked_at TEXT NOT NULL);`,
@@ -539,7 +544,8 @@ export const evolutionWaModule: Module = {
     /** Baixa o arquivo de uma mensagem recebida na Evolution e guarda uma cópia; sem o arquivo, a conversa mostra só o rótulo. */
     const fetchInboundMedia = async (n: EvoNumber, keyId: string, messageId: string, loc: string, media: { kind: MediaKind; mime: string; name: string }) => {
       try {
-        const r = await evo<any>('POST', `/chat/getBase64FromMediaMessage/${n.instance}`, { message: { key: { id: keyId } }, convertToMp4: false }, 60_000);
+        const raw = db.get<{ raw: string }>('SELECT raw FROM evo_raw WHERE location_id = ? AND message_id = ?', loc, messageId);
+        const r = await evo<any>('POST', `/chat/getBase64FromMediaMessage/${n.instance}`, { message: raw ? JSON.parse(raw.raw) : { key: { id: keyId } }, convertToMp4: false }, 60_000);
         const b64 = String(r?.base64 ?? '').replace(/^data:[^,]*,/, '');
         const buf = Buffer.from(b64, 'base64');
         if (!buf.length || buf.length > MEDIA_MAX) return;
@@ -640,6 +646,7 @@ export const evolutionWaModule: Module = {
         throw err;
       }
       db.run('INSERT INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(location_id, contact_id) DO UPDATE SET number_id = excluded.number_id, updated_at = excluded.updated_at', loc, contact.id, n.id, now());
+      if (media && folego(loc)) db.run('INSERT OR IGNORE INTO evo_raw (message_id, location_id, raw) VALUES (?, ?, ?)', msg.id, loc, JSON.stringify({ key: data.key, message: data.message }));
       if (media) jobs.push(() => fetchInboundMedia(n, keyId, msg.id, loc, media));
       if (fromMe) {
         // Resposta dada pelo celular: aparece na conversa, mas não é mensagem nova do cliente (sem não lida, sem evento, sem "PARAR").
@@ -803,28 +810,44 @@ export const evolutionWaModule: Module = {
       const loc = ctx.locationId;
       const n = need(ctx, ctx.params.id);
       const r = await evo<any>('POST', `/chat/findContacts/${n.instance}`, { where: {} }, 60_000);
-      const records: any[] = Array.isArray(r) ? r : (r?.contacts ?? []);
+      // Pessoas com número visível: grupos, listas, status, membros de grupo ficam de fora.
+      const people = new Map<string, string>();
+      for (const x of (Array.isArray(r) ? r : (r?.contacts ?? [])) as any[]) {
+        if (x?.isGroup || x?.type === 'group_member') continue;
+        const digits = jidNumber({ remoteJid: x?.remoteJid ?? x?.id });
+        if (digits) people.set(digits, String(x?.pushName ?? x?.name ?? ''));
+      }
+      // Quem conversou com o número também entra, mesmo que o servidor do WhatsApp não tenha guardado a agenda.
+      for (let page = 1; page <= 50; page++) {
+        const h = await evo<any>('POST', `/chat/findMessages/${n.instance}`, { where: {}, page, offset: 100 }, 60_000);
+        const records: any[] = Array.isArray(h) ? h : (h?.messages?.records ?? []);
+        for (const data of records) {
+          if (String(data?.key?.remoteJid ?? '').endsWith('@g.us')) continue;
+          const digits = jidNumber(data?.key);
+          if (digits && !people.get(digits)) people.set(digits, data?.key?.fromMe ? '' : String(data?.pushName ?? ''));
+        }
+        const pages = Number(h?.messages?.pages ?? 0);
+        if (!records.length || Array.isArray(h) || (pages && page >= pages)) break;
+      }
+      people.delete(n.phone.replace(/\D/g, ''));
       const touched: string[] = [];
       let existing = 0;
       db.tx(() => {
-        for (const x of records.slice(0, 20_000)) {
-          // Só pessoas com número visível: grupos, listas, status, membros de grupo e "@lid" ficam de fora.
-          const jid = String(x?.remoteJid ?? x?.id ?? '');
-          const digits = /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid)?.[1];
-          if (!digits || x?.isGroup || x?.type === 'group_member' || digits === n.phone.replace(/\D/g, '')) continue;
+        for (const [digits, raw] of [...people].slice(0, 20_000)) {
+          if (!/^\d{8,15}$/.test(digits)) continue;
           const phone = normalizePhone(`+${digits}`);
           if (db.get('SELECT id FROM contacts WHERE location_id = ? AND phone = ?', loc, phone)) {
             existing++;
             continue;
           }
-          const name = String(x?.pushName ?? x?.name ?? '').trim().slice(0, 120);
+          const name = raw.trim().slice(0, 120);
           const c = upsertContact(app, loc, { phone, name: /^[+\d\s()-]*$/.test(name) ? undefined : name }, { source: 'WhatsApp', tags: ['whatsapp', 'importado do WhatsApp'], quiet: true }).contact;
           db.run('INSERT OR IGNORE INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?)', loc, c.id, n.id, now());
           touched.push(c.id);
         }
       });
       app.services.consent?.importBatch?.(loc, touched, { mode: 'legacy', note: '', label: 'Contatos do WhatsApp', actor: ctx.user?.id });
-      return { found: records.length, created: touched.length, existing };
+      return { found: people.size, created: touched.length, existing };
     });
 
     // --- configurações (Configurações → Canais) --------------------------------------------

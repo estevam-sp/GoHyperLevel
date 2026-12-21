@@ -43,15 +43,15 @@ export function PropostaPdf({ quoteId, salvar, onSent }: { quoteId: string; salv
   };
   return (
     <div className="sales-bar">
-      <b>Proposta em PDF</b>
+      <b>Orçamento em PDF</b>
       <span className="grow" />
-      <button className="btn secondary" disabled={busy} onClick={() => run(() => download(`/api/quotes/${quoteId}/folego-pdf`, 'proposta.pdf'))}>
+      <button className="btn secondary" disabled={busy} onClick={() => run(() => download(`/api/quotes/${quoteId}/folego-pdf`, 'orcamento.pdf'))}>
         Baixar PDF
       </button>
       <button
         className="btn"
         disabled={busy}
-        onClick={() => confirmAsk('Enviar o PDF desta proposta para o WhatsApp do cliente?') && run(async () => (await act(() => api.post(`/api/quotes/${quoteId}/folego-send`, {}), 'PDF enviado no WhatsApp')) && onSent())}
+        onClick={() => confirmAsk('Enviar o PDF deste orçamento para o WhatsApp do cliente?') && run(async () => (await act(() => api.post(`/api/quotes/${quoteId}/folego-send`, {}), 'PDF enviado no WhatsApp')) && onSent())}
       >
         Enviar no WhatsApp
       </button>
@@ -77,7 +77,7 @@ export function PropostaButton() {
 function Studio({ start, onClose }: { start: Config; onClose: () => void }) {
   const [tab, setTab] = useState<'layout' | 'servicos'>('layout');
   return (
-    <Modal title="Propostas" wide className="sales-modal" onClose={onClose}>
+    <Modal title="Orçamentos" wide className="sales-modal" onClose={onClose}>
       <div className="sales-bar">
         <button className={`btn ${tab === 'layout' ? '' : 'secondary'}`} onClick={() => setTab('layout')}>
           Layout do PDF
@@ -149,7 +149,7 @@ function LayoutEditor({ start }: { start: Config }) {
         </Field>
       </div>
 
-      <h4>Blocos da proposta</h4>
+      <h4>Blocos do orçamento</h4>
       <p className="muted small">No bloco "Logo e dados da empresa", escreva uma informação por linha: nome, CNPJ, telefone, e-mail, endereço.</p>
       <p className="muted small">
         Você pode usar nos textos: {'{{cliente}} {{empresa}} {{titulo}} {{numero}} {{data}} {{validade}} {{introducao}}'}
@@ -181,7 +181,7 @@ function LayoutEditor({ start }: { start: Config }) {
       </div>
       <div className="sales-bar">
         <span className="grow" />
-        <button className="btn secondary" onClick={async () => (await save()) && download('/api/quotes/folego/preview', 'exemplo-proposta.pdf')}>
+        <button className="btn secondary" onClick={async () => (await save()) && download('/api/quotes/folego/preview', 'exemplo-orcamento.pdf')}>
           Salvar e baixar exemplo
         </button>
         <button className="btn" onClick={save}>
@@ -204,7 +204,7 @@ function Services() {
   };
   return (
     <>
-      <p className="muted small">Os serviços salvos aqui aparecem para escolher dentro de cada proposta.</p>
+      <p className="muted small">Os serviços salvos aqui aparecem para escolher dentro de cada orçamento.</p>
       <div className="grid2">
         <Field label="Serviço">
           <Input value={f.name} onChange={(name) => setF({ ...f, name })} maxLength={200} />
@@ -256,14 +256,14 @@ function Lista({ contactId, dealId, name }: { contactId: string; dealId?: string
       }
       if (!deal) {
         // Toda proposta pertence a um negócio: sem um aberto, cria no primeiro funil.
-        if (!confirmAsk(`${name} ainda não tem negócio aberto. Criar um no funil para fazer a proposta?`)) return;
+        if (!confirmAsk(`${name} ainda não tem negócio aberto. Criar um no funil para fazer o orçamento?`)) return;
         const pipe = (await api.get<any[]>('/api/pipelines'))[0];
         if (!pipe) return toastError(new Error('Crie um funil em Oportunidades primeiro'));
         const made = await act(() => api.post('/api/opportunities', { name, contact_id: contactId, pipeline_id: pipe.id, stage_id: pipe.stages[0]?.id, currency: 'BRL' }));
         if (!made) return;
         deal = made.id;
       }
-      const quote = await act(() => api.post('/api/quotes', { deal_id: deal }), 'Proposta criada');
+      const quote = await act(() => api.post('/api/quotes', { deal_id: deal }), 'Orçamento criado');
       if (quote) (list.reload(), setOpen(quote.id));
     } catch (e) {
       toastError(e);
@@ -276,7 +276,7 @@ function Lista({ contactId, dealId, name }: { contactId: string; dealId?: string
       {!list.data ? (
         <Spinner />
       ) : list.data.length === 0 ? (
-        <p className="muted small">Nenhuma proposta ainda.</p>
+        <p className="muted small">Nenhum orçamento ainda.</p>
       ) : (
         list.data.map((q) => (
           <div className="deal-row" key={q.id}>
@@ -284,7 +284,7 @@ function Lista({ contactId, dealId, name }: { contactId: string; dealId?: string
               <b>{q.number || 'Rascunho'}</b> {q.title}
             </div>
             <span>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: q.currency || 'BRL' }).format(q.total_cents / 100)}</span>
-            <button type="button" className="btn small secondary" onClick={() => download(`/api/quotes/${q.id}/folego-pdf`, 'proposta.pdf')}>
+            <button type="button" className="btn small secondary" onClick={() => download(`/api/quotes/${q.id}/folego-pdf`, 'orcamento.pdf')}>
               PDF
             </button>
             <button type="button" className="btn small" onClick={() => setOpen(q.id)}>
@@ -294,7 +294,7 @@ function Lista({ contactId, dealId, name }: { contactId: string; dealId?: string
         ))
       )}
       <button type="button" className="btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={make}>
-        + Nova proposta
+        + Novo orçamento
       </button>
       {open && (
         <Suspense fallback={null}>
@@ -311,7 +311,7 @@ export function PropostasDoNegocio({ contactId, dealId, name }: { contactId: str
   if (!config.data) return null;
   return (
     <div className="card" style={{ padding: 12, marginBottom: 12 }}>
-      <h4 style={{ margin: '0 0 8px' }}>Propostas em PDF</h4>
+      <h4 style={{ margin: '0 0 8px' }}>Orçamentos</h4>
       <Lista contactId={contactId} dealId={dealId} name={name} />
     </div>
   );
@@ -320,8 +320,68 @@ export function PropostasDoNegocio({ contactId, dealId, name }: { contactId: str
 /** Janela de propostas aberta pelo menu ⋯ da conversa. */
 export function PropostasJanela({ contactId, name, onClose }: { contactId: string; name: string; onClose: () => void }) {
   return (
-    <Modal title={`Propostas – ${name}`} wide className="sales-modal" onClose={onClose}>
+    <Modal title={`Orçamentos – ${name}`} wide className="sales-modal" onClose={onClose}>
       <Lista contactId={contactId} name={name} />
     </Modal>
+  );
+}
+
+/** Menu "Orçamentos": todos os orçamentos da subconta, com layout/serviços e novo orçamento para um contato. */
+export function Orcamentos() {
+  const config = useProposta();
+  const list = useLoad(() => api.get<any[]>('/api/quotes?limit=500'), []);
+  const [q, setQ] = useState('');
+  const found = useLoad<any>(() => (q.trim().length < 2 ? Promise.resolve(null) : api.get(`/api/contacts?limit=8&q=${encodeURIComponent(q.trim())}`)), [q]);
+  const [para, setPara] = useState<{ id: string; name: string } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!config.data) return config.loading ? <Spinner /> : null;
+  const contatos: any[] = q.trim().length < 2 ? [] : Array.isArray(found.data) ? found.data : (found.data?.contacts ?? found.data?.items ?? []);
+  const nome = (c: any) => c.name || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.phone || c.email || 'Contato';
+  return (
+    <>
+      <div className="page-head">
+        <h1>Orçamentos</h1>
+        <PropostaButton />
+      </div>
+      <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+        <Field label="Novo orçamento para quem?">
+          <Input value={q} onChange={setQ} placeholder="Digite o nome ou telefone do contato" />
+        </Field>
+        {contatos.map((c) => (
+          <button type="button" key={c.id} className="btn small secondary" style={{ marginRight: 8, marginTop: 8 }} onClick={() => (setPara({ id: c.id, name: nome(c) }), setQ(''))}>
+            {nome(c)}
+          </button>
+        ))}
+      </div>
+      <div className="card" style={{ padding: 16 }}>
+        {!list.data ? (
+          <Spinner />
+        ) : list.data.length === 0 ? (
+          <p className="muted">Nenhum orçamento ainda.</p>
+        ) : (
+          list.data.map((x) => (
+            <div className="deal-row" key={x.id}>
+              <div className="grow">
+                <b>{x.number || 'Rascunho'}</b> {x.title}
+                <div className="muted small">{[x.contact?.name, x.status_label].filter(Boolean).join(' · ')}</div>
+              </div>
+              <span>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: x.currency || 'BRL' }).format(x.total_cents / 100)}</span>
+              <button type="button" className="btn small secondary" onClick={() => download(`/api/quotes/${x.id}/folego-pdf`, 'orcamento.pdf')}>
+                PDF
+              </button>
+              <button type="button" className="btn small" onClick={() => setOpen(x.id)}>
+                Abrir
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+      {para && <PropostasJanela contactId={para.id} name={para.name} onClose={() => (setPara(null), list.reload())} />}
+      {open && (
+        <Suspense fallback={null}>
+          <QuoteEditor id={open} onClose={() => setOpen(null)} onChanged={list.reload} />
+        </Suspense>
+      )}
+    </>
   );
 }

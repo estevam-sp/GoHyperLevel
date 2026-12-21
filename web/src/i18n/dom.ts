@@ -17,6 +17,16 @@ const rename = (s: string) => {
 };
 // Fork: frases que o servidor grava com data no meio, por isso não cabem no dicionário.
 const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^Richtwert ≈ (.+) je 1 Mio\. Tokens ·$/, (m) => `Referência ≈ ${m[1]} por 1 milhão de tokens ·`],
+  [/^(.+)-API-Schlüssel(?: \(.*\))?$/, (m) => `Chave de API ${m[1]}`],
+  [/^(.+)-Schlüssel(?: \(.*\))?$/, (m) => `Chave ${m[1]}`],
+  [/^(\d+) Kontakte geprüft · (\d+) mögliche Dubletten$/, (m) => `${m[1]} contatos verificados · ${m[2]} possíveis duplicados`],
+  [/^davon (\d+) mit Voicemail$/, (m) => `sendo ${m[1]} com correio de voz`],
+  [/^von (\d+) Anfragen$/, (m) => `de ${m[1]} pedidos`],
+  [/^(\d+) von (\d+) Anmeldungen gehören schon zu einem Kontakt\.$/, (m) => `${m[1]} de ${m[2]} inscrições já pertencem a um contato.`],
+  [/^(\d+)\. (?:\d+\. )?(?:Zahlungserinnerung|Mahnung) – (\d+) Tage nach Fälligkeit(?:, (.+) Gebühr)?$/, (m) => `${m[1]}º aviso de cobrança – ${m[2]} dias após o vencimento${m[3] ? `, taxa de ${m[3]}` : ''}`],
+  [/^(Recolher|Largura da) etapa Neuer Lead$/, (m) => `${m[1]} etapa Novo lead`],
+  [/^(\d) von 5: (\d+)$/, (m) => `${m[1]} de 5: ${m[2]}`],
   [/^Angebot: (.+)$/, (m) => `Proposta: ${m[1]}`],
   [/^Angebot (.*?) ?senden$/, (m) => `Enviar proposta ${m[1]}`.trim()],
   [/^Wie die Agentur \((.+)\)$/, (m) => `Como a agência (${m[1]})`],

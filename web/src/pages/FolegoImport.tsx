@@ -29,14 +29,18 @@ function DoWhatsApp({ onDone }: { onDone: () => void }) {
     const r = await act(() => api.post<{ created: number; existing: number }>(`/api/settings/evolution/numbers/${id}/contacts`, {}));
     setBusy(false);
     if (!r) return;
-    setFeito(`${r.created} novos contatos importados; ${r.existing} já estavam no CRM.`);
+    setFeito(
+      r.created || r.existing
+        ? `${r.created} novos contatos importados; ${r.existing} já estavam no CRM.`
+        : 'O WhatsApp ainda não enviou os contatos. Em Conexões → WhatsApp, desconecte, leia o QR code de novo, espere alguns minutos e tente outra vez.',
+    );
     onDone();
   }
 
   return (
-    <div style={{ marginBottom: 12 }}>
+    <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
       {numeros.map((n) => (
-        <button key={n.id} type="button" className="btn" disabled={busy} onClick={() => void importar(n.id)} style={{ marginRight: 8 }}>
+        <button key={n.id} type="button" className="btn" disabled={busy} onClick={() => void importar(n.id)}>
           {busy ? 'Importando…' : numeros.length > 1 ? `Importar do WhatsApp – ${n.label}` : 'Importar contatos do WhatsApp'}
         </button>
       ))}

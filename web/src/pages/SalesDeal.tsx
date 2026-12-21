@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { useFolego } from './FolegoAgenda'; // Fork
 import { api, dt } from '../api';
 import { Check, Field, Input, Spinner, Textarea, act, confirmAsk, useLoad } from '../ui';
 import { LinesEditor, StatusBadge, eur, fromDraft, sumNet, toDraft, type LineDraft } from './SalesKit';
@@ -142,10 +143,11 @@ function Notes({ deal }: { deal: any }) {
 }
 
 export function DealSales({ deal, onLock }: { deal: any; onLock: (locked: boolean) => void }) {
+  const folego = useFolego(); // Fork: um só lugar para orçamento (bloco "Orçamentos" do card)
   return (
     <div className="sales-modal">
-      <Positions deal={deal} onLock={onLock} />
-      <Quotes deal={deal} />
+      {!folego && <Positions deal={deal} onLock={onLock} />}
+      {!folego && <Quotes deal={deal} />}
       <Notes deal={deal} />
     </div>
   );

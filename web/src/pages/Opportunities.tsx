@@ -19,6 +19,7 @@ import { MoreFields, useSimple } from '../areas/fields';
 import '../areas/easy-core.css';
 import { SmartTagsButton } from './DealSmartTags';
 import { PropostasDoNegocio } from './FolegoProposta'; // Fork
+import { useFolego } from './FolegoAgenda'; // Fork
 
 // Positions, quotes and call notes of a deal (Vertrieb): a chunk of its own, loaded when a deal is opened.
 const { DealSales } = lazyPages(() => import('./SalesDeal'), 'DealSales');
@@ -99,6 +100,7 @@ function PipelineEditor({ pipeline, onClose, onSaved }: { pipeline?: any; onClos
 }
 
 function OppModal({ opp, pipeline, onClose, onSaved }: { opp?: any; pipeline: any; onClose: () => void; onSaved: () => void }) {
+  const folego = useFolego(); // Fork
   const t = useT('deals');
   // A deal with positions gets its amount from them: the field is locked and the old amount is never sent back.
   const [locked, setLocked] = useState(false);
@@ -233,7 +235,7 @@ function OppModal({ opp, pipeline, onClose, onSaved }: { opp?: any; pipeline: an
       {opp && <DealProperties oppId={opp.id} />}
       {opp && (
         // Einfach-Modus: line items, quotes and call notes fold away – open by themselves when the deal has line items
-        <MoreFields key={simple && locked ? 'lines' : 'none'} id="opp-sales" label={t('Positionen, Angebote & Notizen')} values={[locked]}>
+        <MoreFields key={simple && locked ? 'lines' : 'none'} id="opp-sales" label={folego ? 'Notas' : t('Positionen, Angebote & Notizen')} /* i18n-ignore */ values={[locked]}>
           <DealSales deal={opp} onLock={setLocked} />
         </MoreFields>
       )}

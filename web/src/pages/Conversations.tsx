@@ -298,7 +298,7 @@ export function Conversations({ initial }: { initial?: string }) {
                   <div>
                     {proposta.data && (
                       <button type="button" onClick={(e) => (closeMenu(e), setPropostasDe({ id: thread.data.contact.id, name: name(thread.data.contact) }))}>
-                        Propostas {/* i18n-ignore */}
+                        Orçamentos {/* i18n-ignore */}
                       </button>
                     )}
                     {tx && (

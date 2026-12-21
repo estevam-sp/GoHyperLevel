@@ -1,0 +1,6 @@
+/* Fork: editor de automação em tela cheia */
+.wf-full { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg); }
+.wf-full-bar { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.wf-full-bar .grow { flex: 1; }
+.wf-full-bar strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wf-full .wfc { border: 0; border-radius: 0; }

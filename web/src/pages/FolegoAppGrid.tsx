@@ -9,6 +9,8 @@ export interface AppTile {
   name: string;
   icon: string;
   on?: boolean;
+  desc?: string;
+  group?: string;
 }
 
 /** Logo oficial em web/public/logos/<key>.svg; sem o arquivo, o ícone do app. */
@@ -18,19 +20,35 @@ export function AppLogo({ app, size = 34 }: { app: AppTile; size?: number }) {
   return <img src={`/logos/${app.key}.svg`} alt="" width={size} height={size} onError={() => setMissing(true)} />;
 }
 
+/** Lista em duas colunas (como uma loja de plugins): logo, nome, frase curta e o botão. */
 export function AppGrid({ apps, onOpen }: { apps: AppTile[]; onOpen: (key: string) => void }) {
+  const groups = [...new Set(apps.map((a) => a.group ?? ''))];
   return (
-    <div className="fapps">
-      {apps.map((a) => (
-        <button key={a.key} type="button" className="fapp" onClick={() => onOpen(a.key)} title={a.name}>
-          <span className="fapp-logo">
-            <AppLogo app={a} />
-            {a.on && <span className="fapp-on" aria-label="Conectado" />}
-          </span>
-          <span className="fapp-name">{a.name}</span>
-        </button>
+    <>
+      {groups.map((g) => (
+        <section key={g} className="fapps-group">
+          {g && <h3>{g}</h3>}
+          <div className="fapps">
+            {apps
+              .filter((a) => (a.group ?? '') === g)
+              .map((a) => (
+                <button key={a.key} type="button" className="fapp" onClick={() => onOpen(a.key)}>
+                  <span className="fapp-logo">
+                    <AppLogo app={a} size={24} />
+                  </span>
+                  <span className="fapp-text">
+                    <span className="fapp-name">{a.name}</span>
+                    {a.desc && <span className="fapp-desc">{a.desc}</span>}
+                  </span>
+                  <span className={`fapp-add${a.on ? ' on' : ''}`} aria-label={a.on ? 'Conectado' : 'Abrir'}>
+                    {a.on ? '✓' : '+'}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </section>
       ))}
-    </div>
+    </>
   );
 }
 

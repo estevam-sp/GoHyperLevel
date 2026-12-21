@@ -116,7 +116,7 @@ export function IntegrationsCatalog({ agency, after }: { agency: boolean; after?
   const n = (s: Status) => items.filter((i) => i.status === s).length;
   const canSetup = (i: Item) => !!setupTarget(i, agency) && (agency || session.user.role === 'admin' || i.scope !== 'agency');
   if (folego) {
-    const tile = (i: Item) => ({ key: i.key, name: i.name, icon: i.icon, on: i.status === 'ok' });
+    const tile = (i: Item) => ({ key: i.key, name: i.name, icon: i.icon, on: i.status === 'ok', desc: i.description, group: i.category });
     const app = items.find((i) => i.key === picked);
     if (app)
       return (
@@ -146,9 +146,10 @@ export function IntegrationsCatalog({ agency, after }: { agency: boolean; after?
         </AppDetail>
       );
     return (
-      <div className="integ">
-        <div className="integ-toolbar">
-          <input type="search" placeholder="Suchen: Stripe, WhatsApp, Zapier …" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Integrationen durchsuchen" />
+      <div className="integ fapps-page">
+        <div className="fapps-top">
+          <span />
+          <input type="search" placeholder="Procurar apps" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Procurar apps" /> {/* i18n-ignore */}
         </div>
         {shown.length ? <AppGrid apps={shown.map(tile)} onOpen={setPicked} /> : <Empty>Keine Integration passt zur Suche.</Empty>}
         {after?.(q)}

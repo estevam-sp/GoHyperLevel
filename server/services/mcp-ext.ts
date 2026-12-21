@@ -136,7 +136,26 @@ export function argSummary(args: Json): string {
   return parts.join(' · ');
 }
 
-export function confirmRequest(tool: { name: string; title: string }, args: Json) {
+/** Fork: a mesma confirmação em português, com o nome da marca e sem os títulos em alemão das ferramentas. */
+function confirmRequestPt(tool: { name: string }, args: Json) {
+  const word = needsWord(tool.name);
+  const method = String((args as { method?: unknown })?.method ?? '').toUpperCase();
+  const acao = word || method === 'DELETE' ? 'excluir ou desfazer dados' : method === 'POST' ? 'criar ou enviar algo' : 'alterar dados';
+  const summary = argSummary(args);
+  return {
+    method: 'elicitation/create',
+    params: {
+      mode: 'form',
+      message: `Fôlego CRM: permitir ${acao}?${summary ? ` (${summary})` : ''} Vale na hora${word ? ' e não é fácil desfazer' : ''}.`,
+      requestedSchema: word
+        ? { type: 'object', properties: { confirm: { type: 'string', title: 'Para confirmar, digite EXCLUIR', minLength: 1, maxLength: 20 } }, required: ['confirm'] }
+        : { type: 'object', properties: { confirm: { type: 'boolean', title: 'Sim, executar', default: false } }, required: ['confirm'] },
+    },
+  };
+}
+
+export function confirmRequest(tool: { name: string; title: string }, args: Json, pt = false) {
+  if (pt) return confirmRequestPt(tool, args);
   const word = needsWord(tool.name);
   const summary = argSummary(args);
   return {
@@ -157,7 +176,7 @@ export function confirmAnswer(tool: string, responses: unknown): 'yes' | 'no' | 
   if (!isObj(r)) return 'missing';
   if (r.action !== 'accept') return 'no';
   const v = isObj(r.content) ? r.content.confirm : undefined;
-  if (needsWord(tool)) return typeof v === 'string' && v.trim().toUpperCase().replace(/OE/g, 'Ö') === CONFIRM_WORD ? 'yes' : 'no';
+  if (needsWord(tool)) return typeof v === 'string' && [CONFIRM_WORD, 'EXCLUIR'].includes(v.trim().toUpperCase().replace(/OE/g, 'Ö')) ? 'yes' : 'no';
   return v === true ? 'yes' : 'no';
 }
 

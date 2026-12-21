@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Field, Select, Spinner, act, useLoad } from '../ui';
+import { useFolego } from './FolegoAgenda';
 
 export function FolegoMetaPicker({ onSaved }: { onSaved: () => void }) {
   const s = useLoad(() => api.get('/api/settings/meta/folego-pages'), []);
   const [page, setPage] = useState('');
   const [busy, setBusy] = useState(false);
+  const folego = useFolego();
   if (!s.data) return s.error ? <p className="muted small">{s.error}</p> : <Spinner />;
   const d = s.data;
   const authorize = async () => {
@@ -26,6 +28,8 @@ export function FolegoMetaPicker({ onSaved }: { onSaved: () => void }) {
     setBusy(true);
     if (await act(() => api.post('/api/settings/meta/folego-pages', { page_id: chosen }), 'Página conectada')) {
       await act(() => api.post('/api/settings/meta/subscribe'), '');
+      // Comentários → DM: liga também os avisos de comentário (e mensagem) da Página e do Instagram.
+      if (folego) await act(() => api.post('/api/ig-comments/subscribe'), 'Avisos de comentários ligados');
       onSaved();
     }
     setBusy(false);
