@@ -18,6 +18,7 @@ import { sums } from './deal-kit';
 import { MoreFields, useSimple } from '../areas/fields';
 import '../areas/easy-core.css';
 import { SmartTagsButton } from './DealSmartTags';
+import { PropostasDoNegocio } from './FolegoProposta'; // Fork
 
 // Positions, quotes and call notes of a deal (Vertrieb): a chunk of its own, loaded when a deal is opened.
 const { DealSales } = lazyPages(() => import('./SalesDeal'), 'DealSales');
@@ -228,6 +229,7 @@ function OppModal({ opp, pipeline, onClose, onSaved }: { opp?: any; pipeline: an
           {reasonPick === OTHER_REASON && <Input value={reasonText} onChange={setReasonText} maxLength={200} placeholder={t('Kurz beschreiben, warum der Deal verloren ging')} aria-label={t('Eigener Verlustgrund')} />}
         </Field>
       )}
+      {opp?.contact_id && <PropostasDoNegocio contactId={opp.contact_id} dealId={opp.id} name={name(opp)} />}
       {opp && <DealProperties oppId={opp.id} />}
       {opp && (
         // Einfach-Modus: line items, quotes and call notes fold away – open by themselves when the deal has line items

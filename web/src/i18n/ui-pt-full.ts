@@ -3999,7 +3999,7 @@ export const UI_PT_FULL: Record<string, string> = {
   "Ihr Angebot {{quote.number}} von {{location.name}}": "Sua proposta {{quote.number}} de {{location.name}}",
   "Platzhalter: {{contact.first_name}}, {{quote.number}}, {{quote.title}}, {{quote.url}}, {{quote.total}}, {{quote.valid_until}}": "Placeholders: {{contact.first_name}}, {{quote.number}}, {{quote.title}}, {{quote.url}}, {{quote.total}}, {{quote.valid_until}}",
   "Leer = Standardtext mit dem Link": "Vazio = texto padrão com o link",
-  "Speichern &amp; senden…": "Salvar &amp; enviar…",
+  "Speichern &amp; senden…": "Salvar e enviar…",
   "Neue Version": "Nova versão",
   "Schlussrechnung erstellen": "Criar fatura final",
   "Rechnung erstellen": "Criar fatura",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons';
-import { api } from '../api';
+import { api, currentLocation } from '../api';
 import { confirmAsk, toast } from '../ui';
 import { intlLocale } from '../i18n';
 import { SendModal, type Status } from './EvolutionComposer';
@@ -12,13 +12,19 @@ import { SendModal, type Status } from './EvolutionComposer';
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-export function WaAvatar({ label, size = 44 }: { label: string; size?: number }) {
+export function WaAvatar({ label, size = 44, contactId }: { label: string; size?: number; contactId?: string }) {
+  const [noPhoto, setNoPhoto] = useState('');
+  const [shown, setShown] = useState('');
   const clean = (label || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim();
   const parts = clean.split(/\s+/).filter(Boolean);
   const initials = ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '')).toUpperCase();
   return (
-    <span className="wa-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: `hsl(${hash(label || '?') % 360} 42% 40%)` }}>
+    <span className="wa-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: `hsl(${hash(label || '?') % 360} 42% 40%)`, position: 'relative', overflow: 'hidden' }}>
       {initials}
+      {/* Fork: foto de perfil do WhatsApp por cima das iniciais; sem foto, ficam as iniciais. */}
+      {contactId && noPhoto !== contactId && (
+        <img src={`/api/messages/evo-avatar/${encodeURIComponent(contactId)}?locationId=${encodeURIComponent(currentLocation())}`} alt="" loading="lazy" onLoad={() => setShown(contactId)} onError={() => setNoPhoto(contactId)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: shown === contactId ? 1 : 0 }} />
+      )}
     </span>
   );
 }

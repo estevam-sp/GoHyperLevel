@@ -1,5 +1,14 @@
 // Fork Fôlego: textos fixos que faltavam em ui-pt.ts (Conversas, equipe, IA, pontuação). Acrescente aqui.
 export const UI_PT_EXTRA: Record<string, string> = {
+  // Fork: editor de proposta.
+  "Preis (": "Preço (",
+  "Position": "Item",
+  "Rabatt": "Desconto",
+  "Rabattart": "Tipo de desconto",
+  "Netto nach Rabatt": "Líquido após desconto",
+  "USt %": "Imposto %",
+  "USt": "Imposto",
+  "Speichern & senden…": "Salvar e enviar…",
   // Fork: tela do Assistente de IA.
   "Einrichtung": "Configuração",
   "aus": "desligado",

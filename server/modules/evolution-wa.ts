@@ -144,6 +144,11 @@ export const evolutionWaModule: Module = {
       `,
     ],
     [
+      // Fork Fôlego: foto de perfil guardada no servidor.
+      '004-folego-foto',
+      `CREATE TABLE evo_avatars (contact_id TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, file TEXT NOT NULL DEFAULT '', checked_at TEXT NOT NULL);`,
+    ],
+    [
       // Fork Fôlego: mensagem apagada para todos (fica salva, com aviso) e anúncio de origem na própria mensagem.
       '003-folego-apagada-anuncio',
       `
@@ -413,8 +418,14 @@ export const evolutionWaModule: Module = {
       return serve(r as any);
     });
     /** Arquivo de uma mensagem (recebida ou enviada) – a conversa mostra imagem, vídeo, áudio ou link. */
-    router.get('/api/messages/evo-media/:id', 'location', (ctx) => {
-      const r = db.get('SELECT * FROM evo_media WHERE location_id = ? AND message_id = ?', ctx.locationId, ctx.params.id);
+    router.get('/api/messages/evo-media/:id', 'location', async (ctx) => {
+      const stored = () => db.get('SELECT * FROM evo_media WHERE location_id = ? AND message_id = ?', ctx.locationId, ctx.params.id);
+      let r = stored();
+      // Fork: conversa importada do histórico – o arquivo só é baixado quando alguém abre.
+      if (!r && folego(ctx.locationId)) {
+        await fetchOnOpen(ctx.locationId, ctx.params.id);
+        r = stored();
+      }
       if (!r) throw notFound('Mídia não encontrada');
       return serve(r as any);
     });
@@ -539,6 +550,54 @@ export const evolutionWaModule: Module = {
         noteError(n.id, `Mídia recebida não baixada: ${(e as Error).message}`);
       }
     };
+
+    const opening = new Map<string, Promise<void>>();
+    const fetchOnOpen = (loc: string, messageId: string): Promise<void> => {
+      const running = opening.get(messageId);
+      if (running) return running;
+      const m = db.get<{ external_id: string | null; meta_media: string | null }>('SELECT external_id, meta_media FROM messages WHERE location_id = ? AND id = ?', loc, messageId);
+      const [, numberId, keyId] = /^evo:([^:]+):(.+)$/.exec(m?.external_id ?? '') ?? [];
+      const n = numberId ? db.get<EvoNumber>('SELECT * FROM evo_numbers WHERE id = ? AND location_id = ?', numberId, loc) : undefined;
+      if (!n || !m?.meta_media) return Promise.resolve();
+      const info = JSON.parse(m.meta_media) as { kind: MediaKind; filename?: string };
+      const job = fetchInboundMedia(n, keyId, messageId, loc, { kind: info.kind, mime: '', name: info.filename ?? '' }).finally(() => opening.delete(messageId));
+      opening.set(messageId, job);
+      return job;
+    };
+
+    // --- foto de perfil do WhatsApp (Fork, só com a função ligada) ---------------------------
+    const AVATAR_DAYS = 7;
+    const fetchAvatar = async (loc: string, contactId: string): Promise<string> => {
+      const c = db.get<{ phone: string | null }>('SELECT phone FROM contacts WHERE location_id = ? AND id = ?', loc, contactId);
+      const digits = String(c?.phone ?? '').replace(/\D/g, '');
+      const open = connected(loc);
+      if (!digits || !open.length) return '';
+      const mapped = db.get<{ number_id: string }>('SELECT number_id FROM evo_contacts WHERE location_id = ? AND contact_id = ?', loc, contactId);
+      const n = open.find((x: EvoNumber) => x.id === mapped?.number_id) ?? open[0];
+      let file = '';
+      try {
+        const r = await evo<any>('POST', `/chat/fetchProfilePictureUrl/${n.instance}`, { number: digits });
+        const url = new URL(String(r?.profilePictureUrl ?? ''));
+        // Só o endereço de fotos do WhatsApp: a resposta nunca manda o servidor buscar em outro lugar.
+        if (url.protocol === 'https:' && url.hostname.endsWith('.whatsapp.net')) {
+          const res = await fetcher()(url.href, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (res.ok && buf.length && buf.length < 1024 * 1024) file = saveFile(buf, 'image/jpeg');
+        }
+      } catch {
+        /* sem foto ou foto escondida pela pessoa: ficam as iniciais */
+      }
+      db.run('INSERT INTO evo_avatars (contact_id, location_id, file, checked_at) VALUES (?, ?, ?, ?) ON CONFLICT(contact_id) DO UPDATE SET file = excluded.file, checked_at = excluded.checked_at', contactId, loc, file, now());
+      return file;
+    };
+    router.get('/api/messages/evo-avatar/:id', 'location', async (ctx) => {
+      if (!folego(ctx.locationId) || !db.get('SELECT 1 FROM contacts WHERE location_id = ? AND id = ?', ctx.locationId, ctx.params.id)) throw notFound('Sem foto');
+      const cached = db.get<{ file: string; checked_at: string }>('SELECT file, checked_at FROM evo_avatars WHERE location_id = ? AND contact_id = ?', ctx.locationId, ctx.params.id);
+      const fresh = cached && Date.now() - new Date(cached.checked_at).getTime() < AVATAR_DAYS * 86_400_000;
+      const file = fresh ? cached.file : (await fetchAvatar(ctx.locationId, ctx.params.id)) || cached?.file || '';
+      if (!file) throw notFound('Sem foto');
+      return serve({ file, mime: 'image/jpeg', name: 'foto.jpg' });
+    });
 
     /** "Apagar para todos": a mensagem continua no CRM, só ganha a marca. */
     const markDeleted = (n: EvoNumber, keyId: unknown): number => {
@@ -696,7 +755,14 @@ export const evolutionWaModule: Module = {
             if (!/^\d{8,20}$/.test(digits) || !keyId || !body || !at || at < since) continue;
             recent++;
             const externalId = `evo:${n.id}:${keyId}`;
-            if (db.get('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId)) continue;
+            const media = mediaOf(data?.message);
+            const metaMedia = media ? JSON.stringify({ kind: media.kind, filename: media.name, evo: true }) : null;
+            const old = db.get<{ id: string }>('SELECT id FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId);
+            if (old) {
+              // Importada antes sem a mídia: agora passa a abrir.
+              if (metaMedia) db.run('UPDATE messages SET meta_media = ? WHERE id = ? AND meta_media IS NULL', metaMedia, old.id);
+              continue;
+            }
             const phone = normalizePhone(`+${digits}`);
             let c = db.get<{ id: string }>('SELECT id FROM contacts WHERE location_id = ? AND phone = ?', loc, phone);
             if (!c) {
@@ -705,7 +771,7 @@ export const evolutionWaModule: Module = {
               created++;
             }
             const conversationId = getOrCreateConversation(app, loc, c.id);
-            db.insert('messages', { id: id(), location_id: loc, conversation_id: conversationId, contact_id: c.id, channel: 'whatsapp', direction: key.fromMe ? 'out' : 'in', subject: '', body, status: key.fromMe ? 'sent' : 'received', error: '', source: `histórico · ${n.label}`, external_id: externalId, created_at: new Date(at).toISOString() });
+            db.insert('messages', { id: id(), location_id: loc, conversation_id: conversationId, contact_id: c.id, channel: 'whatsapp', direction: key.fromMe ? 'out' : 'in', subject: '', body, status: key.fromMe ? 'sent' : 'received', error: '', source: `histórico · ${n.label}`, external_id: externalId, created_at: new Date(at).toISOString(), ...(metaMedia ? { meta_media: metaMedia } : {}) });
             db.run('INSERT OR IGNORE INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?)', loc, c.id, n.id, now());
             touched.add(conversationId);
             imported++;

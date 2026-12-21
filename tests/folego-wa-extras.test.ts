@@ -9,6 +9,7 @@ let webhook = '';
 const history = [
   { key: { remoteJid: '5511977770000@s.whatsapp.net', fromMe: false, id: 'H1' }, pushName: 'Ana', message: { conversation: 'conversa antiga' }, messageTimestamp: nowS() - 86_400 },
   { key: { remoteJid: '5511977770000@s.whatsapp.net', fromMe: true, id: 'H2' }, message: { conversation: 'resposta antiga' }, messageTimestamp: nowS() - 86_000 },
+  { key: { remoteJid: '5511977770000@s.whatsapp.net', fromMe: false, id: 'H4' }, message: { imageMessage: { mimetype: 'image/jpeg' } }, messageTimestamp: nowS() - 85_000 },
   { key: { remoteJid: '123@g.us', fromMe: false, id: 'H3' }, message: { conversation: 'grupo' }, messageTimestamp: nowS() - 100 },
 ];
 const fake = async (url: string, init: RequestInit = {}) => {
@@ -17,6 +18,9 @@ const fake = async (url: string, init: RequestInit = {}) => {
   const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
   if (path === '/instance/create') webhook = new URL(body.webhook.url).pathname;
   if (path.startsWith('/chat/findMessages/')) return json({ messages: { total: history.length, pages: 1, currentPage: 1, records: history } });
+  if (path.startsWith('/chat/getBase64FromMediaMessage/')) return json({ base64: Buffer.from('conteudo').toString('base64'), mimetype: 'image/jpeg' });
+  if (path.startsWith('/chat/fetchProfilePictureUrl/')) return json({ profilePictureUrl: 'https://pps.whatsapp.net/foto.jpg' });
+  if (path === '/foto.jpg') return new Response('bytes-da-foto');
   return json({});
 };
 
@@ -62,6 +66,12 @@ describe('sem a função ligada', () => {
     await hook('messages.delete', { id: 'OFF1' });
     expect(row('OFF1').deleted_at).toBeNull();
     expect((await t.api.post(`/api/settings/evolution/numbers/${numberId}/history`, {})).status).toBe(404);
+    // sem foto de perfil e sem buscar arquivo na hora de abrir
+    const off = row('OFF1');
+    expect((await t.api.get(`/api/messages/evo-avatar/${off.contact_id}`)).status).toBe(404);
+    t.app.db.run('UPDATE messages SET meta_media = ? WHERE id = ?', JSON.stringify({ kind: 'image', evo: true }), off.id);
+    expect((await t.api.get(`/api/messages/evo-media/${off.id}`)).status).toBe(404);
+    t.app.db.run('UPDATE messages SET meta_media = NULL WHERE id = ?', off.id);
   });
 });
 
@@ -79,10 +89,18 @@ describe('com a função ligada', () => {
     const skip = await t.api.post(`/api/settings/evolution/numbers/${numberId}/history`, {});
     expect(skip.data).toMatchObject({ imported: 0, contacts: 0 });
     const r = await t.api.post(`/api/settings/evolution/numbers/${numberId}/history`, { create_contacts: true });
-    expect(r.data).toMatchObject({ imported: 2, contacts: 1, conversations: 1 });
+    expect(r.data).toMatchObject({ imported: 3, contacts: 1, conversations: 1 });
+    // a foto antiga é baixada quando se abre, e a foto de perfil vem do WhatsApp
+    const photo = row('H4');
+    expect(JSON.parse(photo.meta_media)).toMatchObject({ kind: 'image', evo: true });
+    expect((await t.api.get(`/api/messages/evo-media/${photo.id}`)).data).toContain('conteudo');
+    t.app.db.run("UPDATE evo_numbers SET status = 'open' WHERE id = ?", numberId);
+    const av = await t.api.get(`/api/messages/evo-avatar/${photo.contact_id}`);
+    expect(av.data).toContain('bytes-da-foto');
+    expect((await t.api.get('/api/conversations')).data[0].contact_id).toBeTruthy();
     expect((await t.api.post(`/api/settings/evolution/numbers/${numberId}/history`, { create_contacts: true })).data.imported).toBe(0);
     const conv = t.app.db.get<any>('SELECT * FROM conversations WHERE id = ?', row('H1').conversation_id);
-    expect(conv).toMatchObject({ unread: 0, last_message: 'resposta antiga' });
+    expect(conv).toMatchObject({ unread: 0, last_message: '📷 Imagem' });
     expect(events()).toBe(before);
   });
 });

@@ -17,6 +17,8 @@ const rename = (s: string) => {
 };
 // Fork: frases que o servidor grava com data no meio, por isso não cabem no dicionário.
 const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^Angebot: (.+)$/, (m) => `Proposta: ${m[1]}`],
+  [/^Angebot (.*?) ?senden$/, (m) => `Enviar proposta ${m[1]}`.trim()],
   [/^Wie die Agentur \((.+)\)$/, (m) => `Como a agência (${m[1]})`],
   [/^„Wie die Agentur“ folgt dem Standard der Agentur \(gerade: (.+?)\)\. Vorschläge/, (m) => `“Como a agência” segue o padrão da agência (hoje: ${m[1]}). Sugestões, chat-bot, automações, agente de voz, reaproveitamento de vídeo e ditado usam esse provedor.`],
   [/^Vorschläge, Zusammenfassungen und Chat-Bot mit (.+?) – mit deinem eigenen .+-Schlüssel\.$/, (m) => `Sugestões, resumos e chat-bot com ${m[1]} – com a sua própria chave.`],

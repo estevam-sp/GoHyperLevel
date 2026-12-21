@@ -1,6 +1,6 @@
 // Fork Fôlego: proposta em PDF (baixar, enviar no WhatsApp), layout em blocos, papel timbrado, marca d'água e serviços salvos.
 // Textos em português direto. Só aparece onde a função folego_funil está ligada (o servidor responde 404 nas outras subcontas).
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { api, currentLocation } from '../api';
 import { Field, Input, Modal, Spinner, Textarea, act, confirmAsk, toastError, useLoad } from '../ui';
 import { readAsDataUrl } from './EvolutionComposer';
@@ -236,5 +236,92 @@ function Services() {
         ))
       )}
     </>
+  );
+}
+
+const QuoteEditor = lazy(() => import('./SalesQuotes').then((m) => ({ default: m.QuoteEditor })));
+
+/** Lista de propostas de um lead (conversa) ou de um negócio (funil), com criar, abrir e baixar o PDF. */
+function Lista({ contactId, dealId, name }: { contactId: string; dealId?: string; name: string }) {
+  const list = useLoad(() => api.get<any[]>(`/api/quotes?${dealId ? `deal_id=${dealId}` : `contact_id=${contactId}`}`), [contactId, dealId]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try {
+      let deal = dealId;
+      if (!deal) {
+        const found = await api.get<any>(`/api/opportunities?contact_id=${contactId}&status=open`);
+        deal = (Array.isArray(found) ? found : found?.items)?.[0]?.id;
+      }
+      if (!deal) {
+        // Toda proposta pertence a um negócio: sem um aberto, cria no primeiro funil.
+        if (!confirmAsk(`${name} ainda não tem negócio aberto. Criar um no funil para fazer a proposta?`)) return;
+        const pipe = (await api.get<any[]>('/api/pipelines'))[0];
+        if (!pipe) return toastError(new Error('Crie um funil em Oportunidades primeiro'));
+        const made = await act(() => api.post('/api/opportunities', { name, contact_id: contactId, pipeline_id: pipe.id, stage_id: pipe.stages[0]?.id, currency: 'BRL' }));
+        if (!made) return;
+        deal = made.id;
+      }
+      const quote = await act(() => api.post('/api/quotes', { deal_id: deal }), 'Proposta criada');
+      if (quote) (list.reload(), setOpen(quote.id));
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      {!list.data ? (
+        <Spinner />
+      ) : list.data.length === 0 ? (
+        <p className="muted small">Nenhuma proposta ainda.</p>
+      ) : (
+        list.data.map((q) => (
+          <div className="deal-row" key={q.id}>
+            <div className="grow">
+              <b>{q.number || 'Rascunho'}</b> {q.title}
+            </div>
+            <span>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: q.currency || 'BRL' }).format(q.total_cents / 100)}</span>
+            <button type="button" className="btn small secondary" onClick={() => download(`/api/quotes/${q.id}/folego-pdf`, 'proposta.pdf')}>
+              PDF
+            </button>
+            <button type="button" className="btn small" onClick={() => setOpen(q.id)}>
+              Abrir
+            </button>
+          </div>
+        ))
+      )}
+      <button type="button" className="btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={make}>
+        + Nova proposta
+      </button>
+      {open && (
+        <Suspense fallback={null}>
+          <QuoteEditor id={open} onClose={() => setOpen(null)} onChanged={list.reload} />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+/** Bloco "Propostas" dentro do card do funil. */
+export function PropostasDoNegocio({ contactId, dealId, name }: { contactId: string; dealId: string; name: string }) {
+  const config = useProposta();
+  if (!config.data) return null;
+  return (
+    <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+      <h4 style={{ margin: '0 0 8px' }}>Propostas em PDF</h4>
+      <Lista contactId={contactId} dealId={dealId} name={name} />
+    </div>
+  );
+}
+
+/** Janela de propostas aberta pelo menu ⋯ da conversa. */
+export function PropostasJanela({ contactId, name, onClose }: { contactId: string; name: string; onClose: () => void }) {
+  return (
+    <Modal title={`Propostas – ${name}`} wide className="sales-modal" onClose={onClose}>
+      <Lista contactId={contactId} name={name} />
+    </Modal>
   );
 }

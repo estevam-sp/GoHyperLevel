@@ -23,6 +23,7 @@ import { LeadModal } from './LeadModal';
 import { AiStrip, AiSwitch, useWaAi } from './InboxAi';
 import './inbox-clean.css';
 import { BulkBar, CollisionBanner, type FeedItem, NoteComposer, ShortcutHelp, ThreadBar, TimelineEntry, ViewRail, ViewSelect, initialView, mergeFeed, rememberView, useInboxShortcuts, useTeamInbox } from './TeamInboxKit';
+import { PropostasJanela, useProposta } from './FolegoProposta'; // Fork
 
 const { TeamInboxModal } = lazyPages(() => import('./TeamInboxSettings'), 'TeamInboxModal');
 
@@ -68,6 +69,8 @@ export function Conversations({ initial }: { initial?: string }) {
   const inbox = useTeamInbox(sel, list.reload, thread.reload);
   const tx = inbox.enabled && inbox.meta ? inbox.meta : null;
   const rows = list.data ?? [];
+  const proposta = useProposta(); // Fork
+  const [propostasDe, setPropostasDe] = useState<{ id: string; name: string } | null>(null);
   const row = rows.find((c) => c.id === sel);
   const toggle = (id: string) => setChecked((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : new Set([...c, id])));
   const quick = async (fn: () => Promise<unknown>) => {
@@ -229,7 +232,7 @@ export function Conversations({ initial }: { initial?: string }) {
                   </label>
                 )}
                 <div className="ci-row">
-                  <WaAvatar label={name(c)} />
+                  <WaAvatar label={name(c)} contactId={c.contact_id} />
                   <div className="ci-main">
                     <div className="ci-line">
                       <strong className="conv-name">
@@ -275,7 +278,7 @@ export function Conversations({ initial }: { initial?: string }) {
                 <button className="btn small secondary inbox-back" onClick={() => setSel('')} aria-label={t('Zurück zur Liste')}>
                   ‹ {t('Liste')}
                 </button>
-                <WaAvatar label={name(thread.data.contact)} size={42} />
+                <WaAvatar label={name(thread.data.contact)} size={42} contactId={thread.data.contact.id} />
                 <div className="grow">
                   <button type="button" className="conv-lead" onClick={() => setLead(thread.data.contact.id)}>
                     <strong>{name(thread.data.contact)}</strong>
@@ -293,6 +296,11 @@ export function Conversations({ initial }: { initial?: string }) {
                   {/* i18n-ignore */}
                   <summary aria-label="Mais opções">⋯</summary>
                   <div>
+                    {proposta.data && (
+                      <button type="button" onClick={(e) => (closeMenu(e), setPropostasDe({ id: thread.data.contact.id, name: name(thread.data.contact) }))}>
+                        Propostas {/* i18n-ignore */}
+                      </button>
+                    )}
                     {tx && (
                       <button type="button" onClick={(e) => (closeMenu(e), setNoteKey((k) => k + 1))}>
                         Escrever nota interna {/* i18n-ignore */}
@@ -364,6 +372,7 @@ export function Conversations({ initial }: { initial?: string }) {
         </div>
       </div>
       {lead && <LeadModal contactId={lead} onClose={() => (setLead(''), thread.reload())} />}
+      {propostasDe && <PropostasJanela contactId={propostasDe.id} name={propostasDe.name} onClose={() => setPropostasDe(null)} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {team && <TeamInboxModal tab={team === 'me' ? 'people' : 'assign'} onClose={() => (setTeam(''), inbox.refresh())} />}
     </>
