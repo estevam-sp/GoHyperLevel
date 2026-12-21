@@ -28,9 +28,9 @@ const deal = async (extra: Record<string, unknown> = {}) => {
 };
 
 describe('expected close date and currency', () => {
-  it('stores both, defaults to euro and rejects nonsense', async () => {
+  it('stores both, defaults to real and rejects nonsense', async () => {
     const plain = await deal();
-    expect(plain).toMatchObject({ currency: 'EUR', expected_close_date: null, lost_reason: '' });
+    expect(plain).toMatchObject({ currency: 'BRL', expected_close_date: null, lost_reason: '' });
     const o = await deal({ expected_close_date: '2026-12-24', currency: 'chf' });
     expect(o).toMatchObject({ expected_close_date: '2026-12-24', currency: 'CHF' });
     expect((await t.api.post('/api/opportunities', { pipeline_id: pipe.id, contact_id: contactId, expected_close_date: '24.12.2026' })).status).toBe(400);
@@ -151,7 +151,7 @@ describe('reports', () => {
     expect(Object.fromEntries(forecast.rows.map((x: any) => [x.k[0], x.v[0]]))).toEqual({ '2031-03': 1000, '2031-04': 6000 });
     // the first of the month belongs to that month in every time zone, and the last day of March does not slip into April
     const byCurrency = await run({ measures: ['sum:value'], group_by: ['currency'], filters: [{ field: 'pipeline', op: 'eq', value: p.id }, { field: 'status', op: 'eq', value: 'open' }] });
-    expect(rowsOf(byCurrency)).toEqual({ EUR: [3000], USD: [4000] });
+    expect(rowsOf(byCurrency)).toEqual({ BRL: [3000], USD: [4000] });
   });
 
   it('flags open deals past their expected close date', async () => {

@@ -9,6 +9,7 @@ import { addTags, contactVars, getContact, logActivity, upsertContact } from '..
 import { notifyTeam, sendToContact } from '../services/messaging.js';
 import { createOpportunity } from '../services/opportunities.js';
 import { limitBlocks, normalizeBookingSettings, todayOf, windowsFor } from '../services/booking-rules.js';
+import { emPortugues, ptLigado, quando } from '../services/folego-textos.js'; // Fork
 
 export type Availability = Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string][]>>;
 
@@ -126,12 +127,12 @@ export function apptVars(app: App, appt: any, cal: CalendarRow) {
   return {
     appointment: {
       ...appt,
-      start_text: formatInTz(appt.start_at, cal.timezone) + ` (${cal.timezone})`,
+      start_text: ptLigado(app, cal.location_id) ? quando(appt.start_at, cal.timezone) : formatInTz(appt.start_at, cal.timezone) + ` (${cal.timezone})`,
       manage_url: `${app.baseUrl()}/book/manage/${appt.manage_token}`,
       // Team calendars (modules/teamcal*.ts): who hosts, and the video link made for this appointment.
       ...(app.services.teamcalVars?.(appt) ?? {}),
     },
-    calendar: { ...cal, meeting_location: appt.meeting_url ? `Ort/Link: ${appt.meeting_url}` : cal.settings.meeting_location ? `Ort/Link: ${cal.settings.meeting_location}` : '' },
+    calendar: { ...cal, meeting_location: appt.meeting_url || cal.settings.meeting_location ? `${ptLigado(app, cal.location_id) ? 'Local/Link' : 'Ort/Link'}: ${appt.meeting_url || cal.settings.meeting_location}` : '' },
     location: loc,
   };
 }
@@ -197,14 +198,15 @@ export function beginBooking(app: App, cal: CalendarRow, input: BookInput) {
       void sendToContact(app, cal.location_id, {
         contactId: contact.id,
         channel: 'email',
-        subject: render(cal.settings.confirmation_subject, vars),
-        body: render(cal.settings.confirmation_body, vars),
+        subject: render(emPortugues(app, cal.location_id, cal.settings.confirmation_subject), vars),
+        body: render(emPortugues(app, cal.location_id, cal.settings.confirmation_body), vars),
         source: 'Terminbestätigung',
         ignoreDnd: true,
       });
     }
     if (cal.settings.notify_team) {
-      void notifyTeam(app, cal.location_id, `Neuer Termin: ${appt.title}`, `${appt.title}\n${vars.appointment.start_text}\nE-Mail: ${contact.email}\nTelefon: ${contact.phone}\nNotizen: ${appt.notes}`);
+      const pt = ptLigado(app, cal.location_id); // Fork
+      void notifyTeam(app, cal.location_id, `${pt ? 'Nova reunião' : 'Neuer Termin'}: ${appt.title}`, `${appt.title}\n${vars.appointment.start_text}\nE-mail: ${contact.email}\n${pt ? 'Telefone' : 'Telefon'}: ${contact.phone}\n${pt ? 'Observações' : 'Notizen'}: ${appt.notes}`);
     }
     // meta: attribution passed through from the booking page (e.g. the A/B test visitor `ab`).
     app.events.emit(cal.location_id, 'appointment.booked', { contactId: contact.id, appointment: { ...row, ...(app.services.teamcalPayload?.(row) ?? {}) }, calendarId: cal.id, meta: input.meta ?? {} });

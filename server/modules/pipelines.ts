@@ -65,6 +65,8 @@ export const pipelinesModule: Module = {
     ],
     // The order of the pipelines (dragged in the board's "Pipelines sortieren", modules/pipeline-board.ts); NULL = by creation.
     ['003-position', `ALTER TABLE pipelines ADD COLUMN position INTEGER;`],
+    // Fork Fôlego: a coluna nasceu com 'EUR' como padrão, mas os valores digitados sempre foram em reais (muda só o rótulo).
+    ['folego-brl', `UPDATE opportunities SET currency = 'BRL' WHERE currency = 'EUR';`],
   ],
   register(app) {
     const { db, router } = app;

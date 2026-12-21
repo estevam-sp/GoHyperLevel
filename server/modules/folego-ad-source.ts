@@ -49,12 +49,14 @@ export const folegoAdSourceModule: Module = {
     app.services.adSource = async (loc: string, contactId: string, ad: AdClick) => {
       try {
         let adName = '';
+        let adset = '';
         let campaign = { id: '', name: '' };
         const token = metaCreds(loadConnection(app, loc, 'meta')).token;
         if (token && /^\d{5,30}$/.test(ad.adId)) {
           // Sem permissão sobre o anúncio (outra conta), fica o título que veio na mensagem.
-          const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 8000).call<any>('GET', `${ad.adId}?fields=name,campaign{id,name}`).catch(() => null);
+          const r = await metaApi(fetcherOf(app), META_ADS_VERSION, token, 8000).call<any>('GET', `${ad.adId}?fields=name,adset{id,name},campaign{id,name}`).catch(() => null);
           adName = clip(r?.name);
+          adset = clip(r?.adset?.name);
           campaign = { id: clip(r?.campaign?.id, 40), name: clip(r?.campaign?.name) };
         }
         const source = /instagram/i.test(ad.url) ? 'instagram' : 'facebook';
@@ -67,14 +69,17 @@ export const folegoAdSourceModule: Module = {
         // Nota no lead, uma vez por anúncio (a mesma pessoa pode voltar por outro).
         const note = [
           '📣 Este lead veio de um anúncio da Meta',
-          `Anúncio: ${label}`,
           campaign.name ? `Campanha: ${campaign.name}` : '',
+          adset ? `Conjunto: ${adset}` : '',
+          `Anúncio: ${label}`,
           ad.adId ? `ID do anúncio: ${ad.adId}` : '',
           ad.url ? `Link: ${ad.url}` : '',
         ].filter(Boolean).join('\n');
         if (!app.db.get('SELECT 1 FROM notes WHERE location_id = ? AND contact_id = ? AND body = ?', loc, contactId, note))
           app.db.insert('notes', { id: id(), location_id: loc, contact_id: contactId, body: note, user_id: null, created_at: now() });
-        logActivity(app, loc, contactId, 'ads.message', `Conversa veio do anúncio “${label}”${campaign.name ? ` · campanha “${campaign.name}”` : ''}`);
+        logActivity(app, loc, contactId, 'ads.message', `Conversa veio do anúncio “${label}”${adset ? ` · conjunto “${adset}”` : ''}${campaign.name ? ` · campanha “${campaign.name}”` : ''}`,
+          // A ficha do lead mostra cada nível numa linha própria.
+          { campaign: campaign.name, adset, ad: label });
       } catch (e) {
         console.error('[folego-ad-source]', (e as Error).message);
       }

@@ -105,7 +105,7 @@ describe('deal line items', () => {
     // 2 × 499,00 = 998,00 · 59,97 − 6,00 = 53,97 · 30,00 − 5,00 = 25,00 → 1.076,97 net → 1077
     expect(r.data.totals).toMatchObject({ list_cents: 99800 + 5997 + 3000, discount_cents: 600 + 500, net_cents: 99800 + 5397 + 2500 });
     expect(r.data.totals.tax_cents).toBe(6986 + 1025);
-    expect(r.data).toMatchObject({ amount: 1077, locked: true, currency: 'EUR' });
+    expect(r.data).toMatchObject({ amount: 1077, locked: true, currency: 'BRL' });
     expect(r.data.lines.map((l: any) => [l.name, l.net_cents, l.product_id ?? null])).toEqual([['Wartungspaket', 99800, product.id], ['Beratung', 5397, null], ['Anfahrt', 2500, null]]);
     expect(valueOf(d.id)).toBe(1077);
     expect((await t.api.get(`/api/opportunities/${d.id}/lines`)).data.lines).toHaveLength(3);
@@ -145,7 +145,7 @@ describe('building a quote', () => {
   it('starts from the deal’s positions (or its amount), as a draft with a 30-day validity', async () => {
     const d = await deal({ value: 1200 });
     const q = (await t.api.post('/api/quotes', { deal_id: d.id })).data;
-    expect(q).toMatchObject({ status: 'draft', number: '', title: d.name, currency: 'EUR', revision: 1, deal: { id: d.id } });
+    expect(q).toMatchObject({ status: 'draft', number: '', title: d.name, currency: 'BRL', revision: 1, deal: { id: d.id } });
     expect(q.doc.items).toHaveLength(1);
     expect(q.totals).toMatchObject({ net_cents: 120000, tax_cents: 22800, total_cents: 142800 });
     expect(q.valid_until).toMatch(/^\d{4}-\d{2}-\d{2}$/);

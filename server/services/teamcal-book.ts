@@ -12,6 +12,7 @@ import { getConfig, hostNames, parseJsonSafe, pickHosts, slotsOfDay, type Picked
 import { answerLines, durationChoices, guestsAllowed, itemsForGross, mayChange, validateAnswers, type Answer, type TeamCalConfig } from './teamcal-model.js';
 import { holdBy, refundPayment, startHold, type HoldRow } from './teamcal-pay.js';
 import { createVideo, moveVideo, removeVideo, resolvePending } from './teamcal-video.js';
+import { emailCancelada, emailRemarcada } from './folego-textos.js'; // Fork
 
 /**
  * Booking on team calendars, in one place for the public page, the team's own booking, MCP and the app: validating the
@@ -355,9 +356,9 @@ export async function cancelAppointment(app: App, appt: any, o: CancelOpts): Pro
   track(app, notifyTeam(app, appt.location_id, `Termin abgesagt: ${appt.title}`, `${appt.title} (${formatInTz(appt.start_at, cal.timezone)}) wurde ${who} abgesagt.${refund === 'manual' ? '\nDie Zahlung muss noch erstattet werden (Zahlungen im Stripe-Dashboard).' : refund === 'refunded' ? '\nDie Zahlung wurde erstattet.' : ''}`).catch(() => undefined));
   notifyHostsCancel(app, cal, next);
   if (appt.contact_id && o.by !== 'customer') {
-    track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', subject: `Termin abgesagt: ${cal.name}`, body: `Hallo,\n\nleider müssen wir deinen Termin am ${formatInTz(appt.start_at, cal.timezone)} (${cal.timezone}) absagen.${o.reason ? `\n${o.reason}` : ''}${refund === 'refunded' ? '\nDeine Zahlung wird erstattet.' : ''}\n\nEinen neuen Termin findest du hier: ${app.baseUrl()}/book/${cal.slug}`, source: 'Terminabsage', ignoreDnd: true }).then(() => undefined));
+    track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', ...emailCancelada(app, appt.location_id, { calendar: cal.name, start: appt.start_at, tz: cal.timezone, book: `${app.baseUrl()}/book/${cal.slug}`, porNos: true, motivo: o.reason, refund }, { subject: `Termin abgesagt: ${cal.name}`, body: `Hallo,\n\nleider müssen wir deinen Termin am ${formatInTz(appt.start_at, cal.timezone)} (${cal.timezone}) absagen.${o.reason ? `\n${o.reason}` : ''}${refund === 'refunded' ? '\nDeine Zahlung wird erstattet.' : ''}\n\nEinen neuen Termin findest du hier: ${app.baseUrl()}/book/${cal.slug}` }), source: 'Terminabsage', ignoreDnd: true }).then(() => undefined));
   } else if (appt.contact_id) {
-    track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', subject: `Termin abgesagt: ${cal.name}`, body: `Hallo,\n\ndein Termin am ${formatInTz(appt.start_at, cal.timezone)} (${cal.timezone}) ist abgesagt.${refund === 'refunded' ? '\nDeine Zahlung wird erstattet (das dauert bei der Bank ein paar Tage).' : ''}${refund === 'manual' ? '\nÜber eine mögliche Erstattung melden wir uns.' : ''}\n\nNeuen Termin buchen: ${app.baseUrl()}/book/${cal.slug}`, source: 'Terminabsage', ignoreDnd: true }).then(() => undefined));
+    track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', ...emailCancelada(app, appt.location_id, { calendar: cal.name, start: appt.start_at, tz: cal.timezone, book: `${app.baseUrl()}/book/${cal.slug}`, porNos: false, refund }, { subject: `Termin abgesagt: ${cal.name}`, body: `Hallo,\n\ndein Termin am ${formatInTz(appt.start_at, cal.timezone)} (${cal.timezone}) ist abgesagt.${refund === 'refunded' ? '\nDeine Zahlung wird erstattet (das dauert bei der Bank ein paar Tage).' : ''}${refund === 'manual' ? '\nÜber eine mögliche Erstattung melden wir uns.' : ''}\n\nNeuen Termin buchen: ${app.baseUrl()}/book/${cal.slug}` }), source: 'Terminabsage', ignoreDnd: true }).then(() => undefined));
   }
   if (cfg.kind === 'group') void offerNext(app, cal, cfg, appt.start_at).catch(() => undefined);
   return { ok: true, status: 'cancelled', refund };
@@ -403,7 +404,7 @@ export async function rescheduleAppointment(app: App, appt: any, startIso: strin
   app.events.emit(appt.location_id, 'appointment.rescheduled', { contactId: appt.contact_id, appointment: { ...next, ...(app.services.teamcalPayload?.(next) ?? {}) }, previousStart: appt.start_at, calendarId: appt.calendar_id, by: o.by });
   void moveVideo(app, next).catch((e) => console.error('[teamcal] video', (e as Error).message));
   notifyHosts(app, cal, next, 'moved');
-  if (appt.contact_id) track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', subject: `Termin verschoben: ${cal.name}`, body: `Hallo,\n\ndein Termin findet jetzt am ${formatInTz(next.start_at, cal.timezone)} (${cal.timezone}) statt.${next.meeting_url ? `\nLink: ${next.meeting_url}` : ''}\n\nTermin verwalten: ${app.baseUrl()}/book/manage/${next.manage_token}`, source: 'Terminbestätigung', ignoreDnd: true }).then(() => undefined));
+  if (appt.contact_id) track(app, sendToContact(app, appt.location_id, { contactId: appt.contact_id, channel: 'email', ...emailRemarcada(app, appt.location_id, { calendar: cal.name, start: next.start_at, tz: cal.timezone, link: next.meeting_url, manage: `${app.baseUrl()}/book/manage/${next.manage_token}` }, { subject: `Termin verschoben: ${cal.name}`, body: `Hallo,\n\ndein Termin findet jetzt am ${formatInTz(next.start_at, cal.timezone)} (${cal.timezone}) statt.${next.meeting_url ? `\nLink: ${next.meeting_url}` : ''}\n\nTermin verwalten: ${app.baseUrl()}/book/manage/${next.manage_token}` }), source: 'Terminbestätigung', ignoreDnd: true }).then(() => undefined));
   if (cfg.kind === 'group') void offerNext(app, cal, cfg, appt.start_at).catch(() => undefined);
   return next;
 }

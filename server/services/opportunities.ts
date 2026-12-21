@@ -9,7 +9,7 @@ export const OPP_STATUSES = ['open', 'won', 'lost', 'abandoned'] as const;
 export const DEFAULT_LOST_REASONS = ['Preis zu hoch', 'Kein Budget', 'Mitbewerber gewählt', 'Kein Bedarf mehr', 'Keine Rückmeldung', 'Zeitpunkt passt nicht', 'Sonstiges'];
 /** Reason of a deal that a workflow, which has no person to ask, marks as lost. */
 export const AUTO_LOST_REASON = 'Per Automation';
-export const DEAL_CURRENCIES = ['EUR', 'USD', 'CHF', 'GBP'];
+export const DEAL_CURRENCIES = ['BRL', 'USD', 'EUR', 'CHF', 'GBP'];
 
 export function getPipeline(app: App, locationId: string, pipelineId: string) {
   return parseJson(app.db.get('SELECT * FROM pipelines WHERE id = ? AND location_id = ?', pipelineId, locationId), ['stages', 'lost_reasons']);
@@ -41,10 +41,10 @@ export function cleanCloseDate(v: unknown): string | null {
   return s;
 }
 
-/** ISO 4217 code in capitals, checked against what the runtime knows; empty = euro. */
+/** ISO 4217 code in capitals, checked against what the runtime knows; empty = real (Fork Fôlego). */
 export function cleanCurrency(v: unknown): string {
   const c = String(v ?? '').trim().toUpperCase();
-  if (!c) return 'EUR';
+  if (!c) return 'BRL';
   try {
     if (!/^[A-Z]{3}$/.test(c)) throw new Error();
     new Intl.NumberFormat('de-DE', { style: 'currency', currency: c });

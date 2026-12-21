@@ -21,9 +21,12 @@ describe('origem por anúncio', () => {
     const loc = t.app.db.get('SELECT id FROM locations LIMIT 1')!.id;
     const contact = (await t.api.post('/api/contacts', { first_name: 'Ana' })).data;
     saveConnection(t.app, loc, 'meta', { config: { connected_via: 'oauth' }, secrets: { token: 'fake-user-token-1234567890' } });
-    t.app.services.adsFetch = async () => new Response(JSON.stringify({ name: 'Criativo 1', campaign: { id: '777', name: 'Leads dezembro' } }), { headers: { 'content-type': 'application/json' } });
+    t.app.services.adsFetch = async () => new Response(JSON.stringify({ name: 'Criativo 1', adset: { id: '555', name: 'Condomínios SJC' }, campaign: { id: '777', name: 'Leads dezembro' } }), { headers: { 'content-type': 'application/json' } });
     await t.app.services.adSource(loc, contact.id, { adId: '12345678', title: 'Peça orçamento', url: 'https://fb.me/x' });
     expect(t.app.db.get('SELECT last_campaign FROM attribution_contacts WHERE contact_id = ?', contact.id)?.last_campaign).toBe('777');
     expect(t.app.db.get('SELECT tags FROM contacts WHERE id = ?', contact.id)!.tags).toContain('anúncio');
+    const full = (await t.api.get(`/api/contacts/${contact.id}`)).data;
+    expect(full.activities.find((a: any) => a.type === 'ads.message').data).toEqual({ campaign: 'Leads dezembro', adset: 'Condomínios SJC', ad: 'Criativo 1' });
+    expect(full.notes[0].body).toContain('Campanha: Leads dezembro\nConjunto: Condomínios SJC\nAnúncio: Criativo 1');
   });
 });

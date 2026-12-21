@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { api, ago, dt, money, name } from '../api';
 import { Icon } from '../icons';
 import { Link, Modal, Spinner, act, useLoad } from '../ui';
@@ -9,10 +9,17 @@ import './LeadModal.css';
 const TXT = {
   title: 'Ficha do lead', full: 'Abrir ficha completa', back: 'Voltar', note: 'Anote algo sobre este lead…', save: 'Salvar nota',
   next: 'Próxima ação', noTask: 'Nada agendado', taskPh: 'Ex.: ligar para o lead', add: 'Agendar', done: 'Concluir',
-  info: 'Dados', phone: 'Telefone', email: 'E-mail', source: 'Origem', ad: 'Anúncio', value: 'Valor do negócio', tags: 'Tags', stage: 'Etapa do funil',
+  info: 'Dados', phone: 'Telefone', email: 'E-mail', source: 'Origem', campaign: 'Campanha', adset: 'Conjunto', ad: 'Anúncio', value: 'Valor do negócio', tags: 'Tags', stage: 'Etapa do funil',
   noDeal: 'Este lead ainda não está no funil.', addDeal: 'Colocar no funil', history: 'Histórico', all: 'Tudo', notes: 'Notas', msgs: 'Mensagens', changes: 'Mudanças',
   empty: 'Nada por aqui ainda.', noteTag: 'Nota', last: 'Última:',
 };
+
+/** Campanha, conjunto e anúncio de um clique. Registros antigos só têm a frase do histórico. */
+function adOf(activity: any): { campaign?: string; adset?: string; ad?: string } {
+  if (activity.data?.ad) return activity.data;
+  const part = (re: RegExp) => String(activity.summary).match(re)?.[1];
+  return { campaign: part(/campanha “(.*)”$/), ad: part(/anúncio “(.*?)”(?: · |$)/) };
+}
 
 type Kind = 'note' | 'msg' | 'change';
 type Item = { id: string; kind: Kind; at: string; title: string; text?: string };
@@ -51,7 +58,8 @@ export function LeadModal({ contactId, onClose }: { contactId: string; onClose: 
   const c = contact.data;
 
   // activities vêm da mais nova para a mais antiga: o último anúncio clicado.
-  const ad = (c?.activities ?? []).find((a: any) => a.type === 'ads.message')?.summary.replace('Conversa veio do anúncio ', '');
+  const clicked = (c?.activities ?? []).find((a: any) => a.type === 'ads.message');
+  const ad = clicked ? adOf(clicked) : null;
   const deal = deals.data?.find((o) => o.status === 'open') ?? deals.data?.[0];
   const pipe = pipelines.data?.find((p) => p.id === deal?.pipeline_id) ?? pipelines.data?.[0];
   const open = (c?.tasks ?? []).filter((x: any) => !x.done);
@@ -141,12 +149,16 @@ export function LeadModal({ contactId, onClose }: { contactId: string; onClose: 
                   )}
                   <dt>{TXT.source}</dt>
                   <dd>{c.source || '–'}</dd>
-                  {ad && (
-                    <>
-                      <dt>{TXT.ad}</dt>
-                      <dd>{ad}</dd>
-                    </>
-                  )}
+                  {ad &&
+                    (['campaign', 'adset', 'ad'] as const).map(
+                      (k) =>
+                        ad[k] && (
+                          <Fragment key={k}>
+                            <dt>{TXT[k]}</dt>
+                            <dd>{ad[k]}</dd>
+                          </Fragment>
+                        ),
+                    )}
                   {deal && deal.value > 0 && (
                     <>
                       <dt>{TXT.value}</dt>

@@ -14,6 +14,7 @@ import { cancelAppointment, rescheduleAppointment } from '../services/teamcal-bo
 import { moveVideo } from '../services/teamcal-video.js';
 import { peopleOf } from '../services/team-people.js';
 import { grants } from '../core/permissions.js';
+import { emailRemarcada } from '../services/folego-textos.js'; // Fork
 
 /**
  * Calendar view (docs/booking.md#calendar-view): the data behind the day, week, month, team and agenda grids of the Kalender page,
@@ -69,8 +70,7 @@ async function tellMoved(app: App, a: any, cal: CalendarRow) {
   const r = await sendToContact(app, a.location_id, {
     contactId: a.contact_id,
     channel: 'email',
-    subject: `Termin verschoben: ${cal.name}`,
-    body: `Hallo,\n\ndein Termin findet jetzt am ${formatInTz(a.start_at, cal.timezone)} (${cal.timezone}) statt.${a.meeting_url ? `\nLink: ${a.meeting_url}` : ''}\n\nTermin verwalten: ${app.baseUrl()}/book/manage/${a.manage_token}`,
+    ...emailRemarcada(app, a.location_id, { calendar: cal.name, start: a.start_at, tz: cal.timezone, link: a.meeting_url, manage: `${app.baseUrl()}/book/manage/${a.manage_token}` }, { subject: `Termin verschoben: ${cal.name}`, body: `Hallo,\n\ndein Termin findet jetzt am ${formatInTz(a.start_at, cal.timezone)} (${cal.timezone}) statt.${a.meeting_url ? `\nLink: ${a.meeting_url}` : ''}\n\nTermin verwalten: ${app.baseUrl()}/book/manage/${a.manage_token}` }),
     source: 'Terminbestätigung',
     ignoreDnd: true,
   }).catch(() => null);

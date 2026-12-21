@@ -5,6 +5,7 @@ import { addDaysYmd, formatInTz, hmInTz, ymdInTz, zonedToUtc } from '../core/tim
 import { bookAppointment, busyFor, computeSlots, type CalendarRow } from '../modules/calendars.js';
 import { getContact, type Contact } from './contacts.js';
 import { slotLines } from './voice-ai.js';
+import { ptLigado, quando } from './folego-textos.js'; // Fork
 
 /**
  * Booking by AI (docs/booking.md#ai-books-appointments): the phone agent's booking logic – free times per day from the calendar's
@@ -137,6 +138,7 @@ export function links(app: App, appt: { manage_token: string }) {
 export function confirmationText(app: App, appt: { start_at: string; manage_token: string }, cal: CalendarRow): string {
   const l = links(app, appt);
   const when = formatInTz(appt.start_at, cal.timezone, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (ptLigado(app, cal.location_id)) return `Reunião marcada: ${cal.name}, ${quando(appt.start_at, cal.timezone)}.\nPara remarcar: ${l.reschedule_url}\nPara cancelar: ${l.cancel_url}`;
   return `Termin gebucht: ${cal.name} am ${when} Uhr (${cal.timezone}).\nVerschieben: ${l.reschedule_url}\nAbsagen: ${l.cancel_url}`;
 }
 

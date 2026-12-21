@@ -3,6 +3,7 @@ import { render } from '../core/template.js';
 import { id, now, token } from '../core/util.js';
 import { contactVars, getContact } from './contacts.js';
 import { sendToContact, type Channel } from './messaging.js';
+import { emPortugues } from './folego-textos.js'; // Fork
 
 export const DEFAULT_REVIEW_MESSAGE =
   'Hallo {{contact.first_name|du}},\n\ndanke, dass du bei {{location.name}} warst! Wie zufrieden bist du? Deine Bewertung dauert nur 30 Sekunden:\n{{review.url}}\n\nVielen Dank!';
@@ -23,8 +24,8 @@ export async function sendReviewRequest(app: App, locationId: string, contactId:
   const m = await sendToContact(app, locationId, {
     contactId,
     channel,
-    subject: render(r.subject || 'Wie war es bei {{location.name}}?', vars),
-    body: render(r.message || DEFAULT_REVIEW_MESSAGE, vars),
+    subject: render(emPortugues(app, locationId, r.subject || 'Wie war es bei {{location.name}}?'), vars),
+    body: render(emPortugues(app, locationId, r.message || DEFAULT_REVIEW_MESSAGE), vars),
     source: 'Bewertungsanfrage',
     purpose: 'marketing',
     bulk: true,
