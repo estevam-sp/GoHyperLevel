@@ -163,7 +163,7 @@ describe('comment-to-DM: rules API', () => {
   it('creates, lists, updates and deletes rules with stats', async () => {
     const r = await rule({ public_replies: ['Check deine DMs!', 'Schau in dein Postfach 📬'], tags: ['lead-magnet'] });
     expect(r).toMatchObject({ name: 'Guide', kind: 'comment', platform: 'instagram', enabled: true, keywords: ['guide'], once_per_person: true });
-    expect(r.stats).toEqual({ matches: 0, dms: 0, replies: 0, failed: 0, last_at: null });
+    expect(r.stats).toEqual({ matches: 0, dms: 0, replies: 0, failed: 0, clicked: 0, last_at: null });
     expect((await t.api.get('/api/ig-comments/rules')).data).toHaveLength(1);
     expect((await t.api.post('/api/ig-comments/rules', { keywords: [], dm_text: 'x' })).status).toBe(400);
     expect((await t.api.post('/api/ig-comments/rules', { keywords: ['a'], dm_text: 'x', workflow_id: 'nope' })).status).toBe(400);
@@ -501,5 +501,61 @@ describe('comment-to-DM: MCP, permissions and isolation', () => {
     const { requiredPermission } = await import('../server/core/permissions.js');
     expect(requiredPermission('GET', '/api/ig-comments/rules')).toBe('social');
     expect(requiredPermission('POST', '/api/ig-comments/subscribe')).toBe('social');
+  });
+});
+
+describe('como no ManyChat: siga para receber, cliques, palavra no direct e menção', () => {
+  const dm = (from: string, extra: Record<string, unknown>) => ({ object: 'instagram', entry: [{ id: '4444', time: Date.now(), messaging: [{ sender: { id: from }, recipient: { id: '4444' }, timestamp: Date.now(), ...extra }] }] });
+  const sentTo = () => callsTo((c) => c.method === 'POST' && c.path === 'me/messages').map((c) => c.body);
+  const wait = () => new Promise((r) => setTimeout(r, 250));
+
+  it('só entrega o link depois do toque, e conta o clique', async () => {
+    clearRules();
+    const r = await rule({ follow_gate: true, track_clicks: true, link_url: 'https://example.com/guide.pdf' });
+    expect(r).toMatchObject({ follow_gate: true, track_clicks: true });
+    calls.length = 0;
+    await hook(igComment('c_gate', 'guide', '6661', '17900001'));
+    await wait();
+    const first = JSON.stringify(privateReplies()[0].body);
+    expect(first).not.toContain('guide.pdf');
+    expect(first).not.toContain('igc-link');
+    const payload = privateReplies()[0].body.message.attachment.payload.buttons[0];
+    expect(payload).toMatchObject({ type: 'postback', title: 'Quero o link' });
+    calls.length = 0;
+    // a Meta não diz se segue (ou diz que sim): entrega
+    await hook(dm('6661', { postback: { mid: 'm_tap1', title: 'Quero o link', payload: payload.payload } }));
+    await wait();
+    const url = sentTo().at(-1)!.message.attachment.payload.buttons[0].url as string;
+    expect(url).toContain('/hooks/igc-link/');
+    const res = await t.api.raw(new URL(url).pathname, { redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://example.com/guide.pdf');
+    const list = (await t.api.get('/api/ig-comments/rules')).data;
+    expect(list[0].stats.clicked).toBe(1);
+  });
+
+  it('palavra no direct e menção no story respondem; outra frase não', async () => {
+    clearRules();
+    await rule({ kind: 'dm', keywords: ['preço'], dm_text: 'Olha os valores', link_url: 'https://example.com/p' });
+    await rule({ kind: 'mention', keywords: [], dm_text: 'Obrigado pela menção!', link_url: '' });
+    calls.length = 0;
+    await hook(dm('6661', { message: { mid: 'm_a', text: 'bom dia' } }));
+    await wait();
+    expect(sentTo()).toHaveLength(0);
+    await hook(dm('6661', { message: { mid: 'm_b', text: 'qual o preço?' } }));
+    await wait();
+    expect(JSON.stringify(sentTo())).toContain('Olha os valores');
+    calls.length = 0;
+    await hook(dm('6661', { message: { mid: 'm_c', attachments: [{ type: 'story_mention', payload: { url: 'https://example.com/s' } }] } }));
+    await wait();
+    expect(JSON.stringify(sentTo())).toContain('Obrigado pela menção');
+  });
+
+  it('o diagnóstico diz em português onde está travando', async () => {
+    const r = await t.api.get('/api/ig-comments/diagnose');
+    expect(r.status).toBe(200);
+    const labels = r.data.checks.map((c: any) => c.label);
+    expect(labels).toContain('A Meta está entregando comentários');
+    expect(r.data.checks.find((c: any) => c.label === 'A Meta está entregando comentários').ok).toBe(true);
   });
 });

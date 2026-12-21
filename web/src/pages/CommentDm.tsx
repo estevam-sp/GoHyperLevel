@@ -26,7 +26,11 @@ const platformLabel = (p: string) => (p === 'facebook' ? 'Facebook' : p === 'bot
 type Rule = {
   id?: string;
   name: string;
-  kind: 'comment' | 'story_reply';
+  kind: 'comment' | 'story_reply' | 'dm' | 'mention';
+  follow_gate: boolean;
+  follow_button: string;
+  follow_text: string;
+  track_clicks: boolean;
   platform: string;
   scope: 'all' | 'post';
   media_id: string;
@@ -44,7 +48,7 @@ type Rule = {
   once_per_person: boolean;
   enabled: boolean;
 };
-const blank = (): Rule => ({ name: '', kind: 'comment', platform: 'instagram', scope: 'all', media_id: '', media_label: '', keywords: [], match_mode: 'contains', public_replies: ['Schau in deine Nachrichten – ich habe dir den Link geschickt!'], dm_text: '', link_url: '', link_label: 'Jetzt öffnen', buttons: [], tags: [], workflow_id: '', max_per_hour: 60, once_per_person: true, enabled: true });
+const blank = (): Rule => ({ name: '', kind: 'comment', platform: 'instagram', scope: 'all', media_id: '', media_label: '', keywords: [], match_mode: 'contains', public_replies: ['Te mandei no direct! 📩'], dm_text: '', link_url: '', link_label: 'Abrir link', follow_gate: false, follow_button: 'Quero o link', follow_text: '', track_clicks: true, buttons: [], tags: [], workflow_id: '', max_per_hour: 60, once_per_person: true, enabled: true });
 
 function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => void; onSaved: () => void }) {
   const [r, setR] = useState<Rule>(rule ? { ...blank(), ...rule } : blank());
@@ -52,7 +56,8 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
   const [mediaErr, setMediaErr] = useState('');
   const workflows = useLoad(() => api.get<any[]>('/api/workflows'), []);
   const set = (p: Partial<Rule>) => setR({ ...r, ...p });
-  const story = r.kind === 'story_reply';
+  const story = r.kind !== 'comment';
+  const instagram = r.platform === 'instagram';
   const loadMedia = async () => {
     setMediaErr('');
     try {
@@ -63,7 +68,7 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
     }
   };
   const problem =
-    r.match_mode !== 'any' && !r.keywords.length
+    r.kind !== 'mention' && r.match_mode !== 'any' && !r.keywords.length
       ? 'Mindestens ein Stichwort – oder „jeder Kommentar“ wählen.'
       : !r.dm_text.trim() && !r.link_url.trim() && !r.buttons.length
         ? 'Die Direktnachricht braucht einen Text, einen Link oder Buttons.'
@@ -99,7 +104,7 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
           <Input value={r.name} onChange={(v) => set({ name: v })} maxLength={120} placeholder="Stichwort „Guide“" />
         </Field>
         <Field label="Auslöser">
-          <Select value={r.kind} onChange={(v) => set({ kind: v as Rule['kind'], ...(v === 'story_reply' ? { platform: 'instagram', scope: 'all' as const } : {}) })} options={[['comment', 'Kommentar unter einem Beitrag oder Reel'], ['story_reply', 'Antwort auf eine Instagram-Story']]} />
+          <Select value={r.kind} onChange={(v) => set({ kind: v as Rule['kind'], ...(v !== 'comment' ? { platform: 'instagram', scope: 'all' as const } : {}), ...(v === 'mention' ? { match_mode: 'any' } : {}) })} options={[['comment', 'Comentário em post, reel ou anúncio'], ['story_reply', 'Resposta a um story'], ['mention', 'Te mencionaram num story'], ['dm', 'Palavra-chave no direct']]} />
         </Field>
       </div>
       <div className="cr-form-row" data-tour="igc-where">
@@ -138,11 +143,13 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
           )}
         </Field>
       )}
+      {r.kind !== 'mention' && (
       <div className="cr-form-row" data-tour="igc-keywords">
         <Field label="Das Stichwort …">
           <Select value={r.match_mode} onChange={(v) => set({ match_mode: v })} options={MODE} />
         </Field>
       </div>
+      )}
       {r.match_mode !== 'any' && (
         <Field label="Stichwörter *" hint="Groß-/Kleinschreibung, Akzente, Satzzeichen und Emojis spielen keine Rolle. Mit Enter hinzufügen.">
           <TagInput value={r.keywords} onChange={(v) => set({ keywords: v })} placeholder="z. B. guide" />
@@ -171,6 +178,7 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
       <Field label="Text" hint={story ? 'Geht in die Unterhaltung, in der die Person auf die Story geantwortet hat.' : 'Meta erlaubt eine private Antwort je Kommentar. Danach öffnet die Antwort der Person das 24-Stunden-Fenster.'}>
         <Textarea value={r.dm_text} onChange={(v) => set({ dm_text: v })} rows={3} maxLength={1000} placeholder="Hier ist dein Guide – viel Spaß damit!" data-tour="igc-dm" />
       </Field>
+      {r.kind === 'mention' && <p className="muted small">Vale para qualquer menção, sem palavra-chave.</p>}
       <div className="cr-form-row">
         <Field label="Link (https)">
           <Input value={r.link_url} onChange={(v) => set({ link_url: v })} placeholder="https://…/guide.pdf" />
@@ -179,6 +187,25 @@ function RuleDialog({ rule, onClose, onSaved }: { rule?: any; onClose: () => voi
           <Input value={r.link_label} onChange={(v) => set({ link_label: v })} maxLength={20} />
         </Field>
       </div>
+      {r.link_url.trim() !== '' && (
+        <>
+          <Check checked={r.track_clicks} onChange={(v) => set({ track_clicks: v })} label="Contar os cliques no link" />
+          {instagram && <Check checked={r.follow_gate} onChange={(v) => set({ follow_gate: v })} label="Só entregar o link para quem me segue" />}
+          {instagram && r.follow_gate && (
+            <>
+              <p className="muted small">A primeira mensagem leva o texto acima e um botão. Quem toca e já segue recebe o link; quem não segue recebe o pedido abaixo e toca de novo.</p>
+              <div className="cr-form-row">
+                <Field label="Texto do botão">
+                  <Input value={r.follow_button} onChange={(v) => set({ follow_button: v })} maxLength={20} />
+                </Field>
+              </div>
+              <Field label="Mensagem para quem ainda não segue">
+                <Textarea value={r.follow_text} onChange={(v) => set({ follow_text: v })} rows={2} maxLength={600} placeholder="Quase lá! Me segue aqui no perfil e toca no botão de novo que eu te mando o link. 😉" />
+              </Field>
+            </>
+          )}
+        </>
+      )}
       <Field label="Weitere Buttons (bis zu 3 insgesamt)" hint="„Antwort“-Buttons schicken ihren Text als Nachricht zurück – damit startest du ein Gespräch oder eine weitere Automation.">
         <div className="cr-lines">
           {r.buttons.map((b, i) => (
@@ -267,6 +294,36 @@ function TestBox({ rules }: { rules: number }) {
   );
 }
 
+function Diagnose() {
+  const [checks, setChecks] = useState<{ ok: boolean; label: string; detail: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    const r = await act(() => api.get('/api/ig-comments/diagnose'));
+    setBusy(false);
+    if (r) setChecks(r.checks);
+  };
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div>
+          <strong>Não está respondendo?</strong>
+          <div className="muted small">Comente num post com outra conta e depois verifique onde travou.</div>
+        </div>
+        <button className="btn secondary" onClick={run} disabled={busy}>
+          {busy ? 'Verificando…' : 'Diagnosticar'}
+        </button>
+      </div>
+      {checks?.map((c) => (
+        <p key={c.label} style={{ margin: '10px 0 0' }}>
+          {c.ok ? '✅' : '❌'} <strong>{c.label}</strong>
+          <span className="muted small" style={{ display: 'block' }}>{c.detail}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function CommentDm() {
   const status = useLoad(() => api.get('/api/ig-comments/status'), []);
   const rules = useLoad(() => api.get<any[]>('/api/ig-comments/rules'), []);
@@ -298,6 +355,7 @@ export function CommentDm() {
           <Icon name="instagram" /> Neue Regel
         </button>
       </PageHead>
+      <Diagnose />
       {s && !connected && (
         <Callout tone="warn" tour="igc-connect">
           <strong>Instagram oder Facebook ist noch nicht verbunden.</strong> Trage unter <Link to="settings/channels">Einstellungen → Kanäle</Link> Seiten-ID, Seiten-Token und Instagram-Konto ein. Die nötigen Berechtigungen der Meta-App stehen in der Anleitung.
@@ -344,12 +402,12 @@ export function CommentDm() {
                     </>
                   }
                 >
-                  <strong>{r.name}</strong> <span className="muted">· {r.kind === 'story_reply' ? 'Story-Antwort' : platformLabel(r.platform)}{r.scope === 'post' ? ` · ${r.media_label || r.media_id}` : ''}</span>
+                  <strong>{r.name}</strong> <span className="muted">· {r.kind === 'story_reply' ? 'Story-Antwort' : r.kind === 'mention' ? 'Menção no story' : r.kind === 'dm' ? 'Palavra no direct' : platformLabel(r.platform)}{r.scope === 'post' ? ` · ${r.media_label || r.media_id}` : ''}</span>
                   <div className="cr-sub">
                     {r.match_mode === 'any' ? 'Jeder Kommentar' : r.keywords.map((k: string) => `„${k}“`).join(', ')} → {r.dm_text ? `„${r.dm_text.slice(0, 70)}${r.dm_text.length > 70 ? '…' : ''}“` : r.link_url}
                   </div>
                   <div className="cr-sub">
-                    {r.stats.matches} Treffer · {r.stats.dms} Nachrichten · {r.stats.replies} öffentliche Antworten{r.stats.failed ? ` · ${r.stats.failed} Fehler` : ''}
+                    {r.stats.matches} Treffer · {r.stats.dms} Nachrichten · {r.stats.replies} öffentliche Antworten{r.stats.clicked ? ` · ${r.stats.clicked} clicaram no link` : ''}{r.stats.failed ? ` · ${r.stats.failed} Fehler` : ''}
                     {r.stats.last_at ? ` · zuletzt ${dt(r.stats.last_at)}` : ''}
                   </div>
                 </Item>

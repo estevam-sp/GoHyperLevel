@@ -1,10 +1,10 @@
 import type { Module } from '../core/app.js';
-import { bad, clampLimit, notFound, type Ctx } from '../core/http.js';
+import { bad, clampLimit, notFound, redirect, type Ctx } from '../core/http.js';
 import { id, now } from '../core/util.js';
 import { addTags, getContact, logActivity, upsertContact } from '../services/contacts.js';
 import { auditLog, clip, json } from '../services/creator-kit.js';
 import { CHANNEL_LABEL, externalId, type MetaChannel } from '../services/meta.js';
-import { POLICY_NOTES, appliesTo, channelOf, cleanButtons, cleanRule, describeButtons, dmContent, matchKeyword, messengerMessage, parseComments, parseStoryReplies, replyAt, whatsappInteractive, type CommentEvent, type RuleInput } from '../services/igcomments.js';
+import { POLICY_NOTES, appliesTo, channelOf, cleanButtons, cleanRule, describeButtons, dmContent, matchKeyword, messengerMessage, parseComments, parseMentions, parseStoryReplies, parseTaps, replyAt, whatsappInteractive, type CommentEvent, type RuleInput } from '../services/igcomments.js';
 import { getOrCreateConversation } from '../services/messaging.js';
 import { processRun, startWorkflow } from '../services/workflow-engine.js';
 import { registerActions, registerTriggers, requireText, text as fill } from '../services/wfx-kit.js';
@@ -129,6 +129,19 @@ export const igCommentsModule: Module = {
       );
       `,
     ],
+    [
+      '002-manychat',
+      `
+      ALTER TABLE igc_rules ADD COLUMN follow_gate INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE igc_rules ADD COLUMN follow_button TEXT NOT NULL DEFAULT '';
+      ALTER TABLE igc_rules ADD COLUMN follow_text TEXT NOT NULL DEFAULT '';
+      ALTER TABLE igc_rules ADD COLUMN track_clicks INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE igc_events ADD COLUMN clicks INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE igc_events ADD COLUMN delivered_at TEXT;
+      ALTER TABLE igc_story_pending ADD COLUMN kind TEXT NOT NULL DEFAULT 'story_reply';
+      CREATE TABLE igc_seen (location_id TEXT PRIMARY KEY REFERENCES locations(id) ON DELETE CASCADE, at TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '');
+      `,
+    ],
   ],
   register(app) {
     const { db, router } = app;
@@ -138,7 +151,7 @@ export const igCommentsModule: Module = {
       | undefined;
 
     const rulesOf = (loc: string): Rule[] =>
-      db.all<any>('SELECT * FROM igc_rules WHERE location_id = ? ORDER BY priority DESC, created_at', loc).map((r) => ({ ...r, keywords: json(r.keywords, []), public_replies: json(r.public_replies, []), buttons: json(r.buttons, []), tags: json(r.tags, []), enabled: !!r.enabled }));
+      db.all<any>('SELECT * FROM igc_rules WHERE location_id = ? ORDER BY priority DESC, created_at', loc).map((r) => ({ ...r, keywords: json(r.keywords, []), public_replies: json(r.public_replies, []), buttons: json(r.buttons, []), tags: json(r.tags, []), enabled: !!r.enabled, follow_gate: !!r.follow_gate, track_clicks: !!r.track_clicks }));
     const ruleOf = (loc: string, rid: string): Rule | undefined => rulesOf(loc).find((r) => r.id === rid);
 
     registerTriggers(app, [
@@ -177,6 +190,19 @@ export const igCommentsModule: Module = {
       db.insert('messages', msg);
       db.run('UPDATE conversations SET last_message_at = ?, last_message = ? WHERE id = ?', msg.created_at, body.replace(/\s+/g, ' ').slice(0, 140), conversationId);
     }
+
+    // --- o que vai na mensagem ------------------------------------------------------------------------------------------
+    /** Primeira mensagem de uma regra: com "siga para receber" vai só o botão; o link vem depois do toque. */
+    const firstContent = (rule: Rule, eventId: string): { text: string; buttons: any[] } =>
+      rule.follow_gate
+        ? { text: rule.dm_text || 'Toque no botão para receber o link:', buttons: [{ type: 'reply', title: rule.follow_button || 'Quero o link', value: `igc:${eventId}` }] }
+        : linkContent(rule, eventId);
+    const linkContent = (rule: Rule, eventId: string, text?: string) => {
+      const link = rule.track_clicks && rule.link_url ? `${app.baseUrl()}/hooks/igc-link/${eventId}` : rule.link_url;
+      return dmContent({ ...rule, link_url: link, ...(text !== undefined ? { dm_text: text } : {}) });
+    };
+    /** Botões com link precisam de modelo de botão; o de "Quero o link" também, para o toque voltar como postback. */
+    const body = (rule: Rule, c: { text: string; buttons: any[] }) => messengerMessage(c.text, c.buttons, rule.follow_gate ? 'buttons' : 'auto');
 
     // --- one matched comment ---------------------------------------------------------------------------------------------
     const overLimit = (rule: Rule, exceptEvent: string) => {
@@ -217,12 +243,12 @@ export const igCommentsModule: Module = {
       let dm = '';
       let recipient = '';
       let providerId: string | null = null;
-      const content = dmContent(rule);
+      const content = firstContent(rule, ev.id);
       const repeat = rule.once_per_person && db.get(`SELECT 1 FROM igc_events WHERE location_id = ? AND rule_id = ? AND from_id = ? AND dm_status = 'sent' AND id != ?`, loc, rule.id, ev.from_id, ev.id);
       if (repeat) dm = 'skipped';
       else {
         try {
-          const r = await kit()!.graph(loc, ch, 'POST', 'me/messages', { recipient: { comment_id: ev.comment_id }, message: messengerMessage(content.text, content.buttons) });
+          const r = await kit()!.graph(loc, ch, 'POST', 'me/messages', { recipient: { comment_id: ev.comment_id }, message: body(rule, content) });
           dm = 'sent';
           recipient = String(r?.recipient_id ?? '');
           providerId = r?.message_id ? String(r.message_id) : null;
@@ -266,14 +292,22 @@ export const igCommentsModule: Module = {
       return undefined;
     }
 
+    /** Último comentário que a Meta entregou e o que foi feito com ele – é o que o diagnóstico mostra. */
+    const seen = (loc: string, text: string, result: string) =>
+      db.run('INSERT INTO igc_seen (location_id, at, text, result) VALUES (?, ?, ?, ?) ON CONFLICT(location_id) DO UPDATE SET at = excluded.at, text = excluded.text, result = excluded.result', loc, now(), text.slice(0, 120), result);
+
     function intake(hookLoc: string, secret: string, c: CommentEvent): string | undefined {
       const k = kit();
       if (!k) return undefined;
       const loc = k.accountFor(hookLoc, secret, channelOf(c.platform), c.accountId);
-      if (!loc) return undefined;
+      if (!loc) {
+        seen(hookLoc, c.text, `A conta ${c.accountId} do comentário não é a configurada em Canais`);
+        return undefined;
+      }
       // our own answers come back as comments of the account itself
       if (c.fromId === c.accountId) return undefined;
       const hit = pickRule(loc, { platform: c.platform, mediaId: c.mediaId, text: c.text });
+      seen(loc, c.text, hit ? `Entrou na regra “${hit.rule.name}”` : 'Nenhuma regra ligada combina com esse texto');
       if (!hit) return undefined;
       const eid = id();
       const fresh = db.run(
@@ -281,6 +315,13 @@ export const igCommentsModule: Module = {
         eid, loc, hit.rule.id, c.platform, c.commentId, c.mediaId, c.fromId, c.fromName, c.fromUsername, c.text, hit.keyword, now(),
       ).changes;
       return fresh ? eid : undefined;
+    }
+
+    /** Guarda o que a mensagem é (menção ou toque no botão) até ela ser gravada na conversa. */
+    function pend(hookLoc: string, secret: string, accountId: string, fromId: string, mid: string, ref: string, text: string, kind: string) {
+      const loc = kit()?.accountFor(hookLoc, secret, 'instagram', accountId);
+      if (!loc || fromId === accountId || db.get('SELECT 1 FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId('instagram', mid))) return;
+      db.run('INSERT OR REPLACE INTO igc_story_pending (location_id, external_id, story_id, text, from_id, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)', loc, externalId('instagram', mid), ref, text, fromId, now(), kind);
     }
 
     app.services.metaWebhookHooks = [
@@ -296,46 +337,77 @@ export const igCommentsModule: Module = {
           const loc = kit()?.accountFor(locationId, secret, 'instagram', s.accountId);
           if (loc && s.fromId !== s.accountId && !db.get('SELECT 1 FROM messages WHERE location_id = ? AND external_id = ?', loc, externalId('instagram', s.mid))) db.run('INSERT OR IGNORE INTO igc_story_pending (location_id, external_id, story_id, text, from_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', loc, externalId('instagram', s.mid), s.storyId, s.text, s.fromId, now());
         }
+        for (const s of parseMentions(payload)) pend(locationId, secret, s.accountId, s.fromId, s.mid, '', '', 'mention');
+        for (const s of parseTaps(payload)) pend(locationId, secret, s.accountId, s.fromId, s.mid, s.eventId, '', 'tap');
         // Meta wants an answer within seconds: what takes longer carries on in the background (and a sweeper picks up what got stuck).
         if (jobs.length) await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 8000))]);
       },
     ];
 
-    // A story reply has been stored as a message: if a rule wants its text, the contact gets the direct message (the 24-hour window is open now).
+    /** Manda uma mensagem dentro da janela de 24 h. Devolve '' se saiu, senão o erro. */
+    async function sendDm(loc: string, contactId: string, rule: Rule, content: { text: string; buttons: any[] }, source: string): Promise<string> {
+      try {
+        const r = await app.services.metaSend(loc, { contactId, channel: 'instagram', body: describeButtons(content.text, content.buttons), source, payload: (to: string) => ({ recipient: { id: to }, messaging_type: 'RESPONSE', message: body(rule, content) }) });
+        return r.status === 'failed' ? String(r.error) : '';
+      } catch (e) {
+        return (e as Error).message.slice(0, 300);
+      }
+    }
+
+    /** Toque em "Quero o link": segue → entrega o link; não segue → pede para seguir. Sem resposta da Meta, entrega (não prende quem segue). */
+    async function tapped(loc: string, contactId: string, fromId: string, eventId: string): Promise<void> {
+      const ev = db.get<any>('SELECT * FROM igc_events WHERE id = ? AND location_id = ?', eventId, loc);
+      const rule = ev?.rule_id ? ruleOf(loc, ev.rule_id) : undefined;
+      if (!ev || !rule || ev.contact_id !== contactId || !rule.enabled) return;
+      let follows: boolean | undefined;
+      try {
+        follows = (await kit()!.graph(loc, 'instagram', 'GET', `${fromId}?fields=is_user_follow_business`))?.is_user_follow_business;
+      } catch (e) {
+        console.error('[igcomments] follow', (e as Error).message);
+      }
+      if (follows === false) {
+        const ask = { text: rule.follow_text, buttons: [{ type: 'reply' as const, title: rule.follow_button || 'Quero o link', value: `igc:${eventId}` }] };
+        const error = await sendDm(loc, contactId, rule, ask, 'Comentário-DM');
+        if (error) db.run('UPDATE igc_events SET error = ? WHERE id = ?', error, eventId);
+        return;
+      }
+      if (ev.delivered_at && Date.now() - Date.parse(ev.delivered_at) < 60_000) return; // toque duplo
+      db.run('UPDATE igc_events SET delivered_at = ? WHERE id = ?', now(), eventId);
+      const error = await sendDm(loc, contactId, { ...rule, follow_gate: false }, linkContent(rule, eventId, 'Aqui está o seu link:'), 'Comentário-DM');
+      if (error) db.run('UPDATE igc_events SET error = ?, delivered_at = NULL WHERE id = ?', error, eventId);
+    }
+
+    // The message has been stored: story reply, mention, keyword in a DM or a tap on the follow button (the 24-hour window is open now).
     app.events.on('message.inbound', async (e) => {
       const m = e.data.message;
       if (m?.channel !== 'instagram' || !m.external_id || !e.data.contactId) return;
       const pending = db.get<any>('SELECT * FROM igc_story_pending WHERE location_id = ? AND external_id = ?', e.locationId, m.external_id);
-      if (!pending) return;
-      db.run('DELETE FROM igc_story_pending WHERE location_id = ? AND external_id = ?', e.locationId, m.external_id);
-      const rules = rulesOf(e.locationId).filter((r) => r.enabled && r.kind === 'story_reply');
-      const rule = rules.map((r) => ({ r, k: matchKeyword(r, pending.text) })).find((x) => x.k);
+      if (pending) db.run('DELETE FROM igc_story_pending WHERE location_id = ? AND external_id = ?', e.locationId, m.external_id);
+      if (pending?.kind === 'tap') return void (await tapped(e.locationId, e.data.contactId, pending.from_id, pending.story_id));
+      const kind: 'story_reply' | 'mention' | 'dm' = pending ? pending.kind : 'dm';
+      const text = pending ? pending.text : String(m.body ?? '');
+      const rules = rulesOf(e.locationId).filter((r) => r.enabled && r.kind === kind);
+      const rule = rules.map((r) => ({ r, k: matchKeyword(r, text) || (kind === 'mention' ? '*' : null) })).find((x) => x.k);
       if (!rule) return;
-      const commentId = `story:${String(m.external_id).slice(3)}`;
+      const fromId = pending?.from_id || db.get<any>(`SELECT external_id FROM meta_identities WHERE location_id = ? AND channel = 'instagram' AND contact_id = ?`, e.locationId, e.data.contactId)?.external_id || e.data.contactId;
+      const commentId = `${kind}:${String(m.external_id).slice(3)}`;
       const contact = getContact(app, e.locationId, e.data.contactId);
       const eid = id();
       const fresh = db.run(
-        `INSERT OR IGNORE INTO igc_events (id, location_id, rule_id, platform, kind, comment_id, media_id, from_id, from_name, from_username, text, keyword, status, contact_id, created_at) VALUES (?, ?, ?, 'instagram', 'story_reply', ?, ?, ?, ?, '', ?, ?, 'processing', ?, ?)`,
-        eid, e.locationId, rule.r.id, commentId, pending.story_id, pending.from_id, contact?.first_name ?? '', pending.text, rule.k, contact?.id ?? null, now(),
+        `INSERT OR IGNORE INTO igc_events (id, location_id, rule_id, platform, kind, comment_id, media_id, from_id, from_name, from_username, text, keyword, status, contact_id, created_at) VALUES (?, ?, ?, 'instagram', ?, ?, ?, ?, ?, '', ?, ?, 'processing', ?, ?)`,
+        eid, e.locationId, rule.r.id, kind, commentId, pending?.story_id ?? '', fromId, contact?.first_name ?? '', text, rule.k, contact?.id ?? null, now(),
       ).changes;
       if (!fresh) return;
       const limited = overLimit(rule.r, eid);
       const finish = (patch: Record<string, unknown>): void => void db.update('igc_events', eid, { ...patch, done_at: now() });
       if (limited) return finish({ status: 'rate_limited', error: limited });
-      if (rule.r.once_per_person && db.get(`SELECT 1 FROM igc_events WHERE location_id = ? AND rule_id = ? AND from_id = ? AND dm_status = 'sent' AND id != ?`, e.locationId, rule.r.id, pending.from_id, eid)) return finish({ status: 'done', dm_status: 'skipped' });
-      const content = dmContent(rule.r);
-      let dm = 'sent';
-      let error = '';
-      try {
-        const r = await app.services.metaSend(e.locationId, { contactId: e.data.contactId, channel: 'instagram', body: describeButtons(content.text, content.buttons), source: 'Story-Antwort', payload: (to: string) => ({ recipient: { id: to }, messaging_type: 'RESPONSE', message: messengerMessage(content.text, content.buttons) }) });
-        if (r.status === 'failed') throw new Error(r.error);
-      } catch (err) {
-        dm = 'failed';
-        error = (err as Error).message.slice(0, 300);
-      }
+      if (rule.r.once_per_person && db.get(`SELECT 1 FROM igc_events WHERE location_id = ? AND rule_id = ? AND from_id = ? AND dm_status = 'sent' AND id != ?`, e.locationId, rule.r.id, fromId, eid)) return finish({ status: 'done', dm_status: 'skipped' });
+      const source = kind === 'story_reply' ? 'Story-Antwort' : kind === 'mention' ? 'Menção no story' : 'Palavra na DM';
+      const error = await sendDm(e.locationId, e.data.contactId, rule.r, firstContent(rule.r, eid), source);
+      const dm = error ? 'failed' : 'sent';
       if (rule.r.tags.length) addTags(app, e.locationId, e.data.contactId, rule.r.tags);
       finish({ status: dm === 'sent' ? 'done' : 'failed', dm_status: dm, error });
-      const data = { contactId: e.data.contactId, ruleId: rule.r.id, rule: { id: rule.r.id, name: rule.r.name }, kind: 'story_reply', platform: 'instagram', commentId, mediaId: pending.story_id, text: pending.text, keyword: rule.k, dm_sent: dm === 'sent', public_reply_sent: false };
+      const data = { contactId: e.data.contactId, ruleId: rule.r.id, rule: { id: rule.r.id, name: rule.r.name }, kind, platform: 'instagram', commentId, mediaId: pending?.story_id ?? '', text, keyword: rule.k, dm_sent: dm === 'sent' };
       app.events.emit(e.locationId, 'igcomment.matched', data);
       await startFlow(rule.r, e.data.contactId, data).catch((err) => console.error('[igcomments] Workflow', (err as Error).message));
     });
@@ -353,8 +425,8 @@ export const igCommentsModule: Module = {
 
     // --- admin API -----------------------------------------------------------------------------------------------------------
     const ruleOut = (r: Rule) => {
-      const s = db.get<any>(`SELECT COUNT(*) AS total, SUM(dm_status = 'sent') AS dms, SUM(public_status = 'sent') AS replies, SUM(status = 'failed') AS failed, MAX(created_at) AS last_at FROM igc_events WHERE rule_id = ?`, r.id)!;
-      return { ...r, once_per_person: !!r.once_per_person, stats: { matches: Number(s.total) || 0, dms: Number(s.dms) || 0, replies: Number(s.replies) || 0, failed: Number(s.failed) || 0, last_at: s.last_at ?? null } };
+      const s = db.get<any>(`SELECT COUNT(*) AS total, SUM(dm_status = 'sent') AS dms, SUM(public_status = 'sent') AS replies, SUM(status = 'failed') AS failed, SUM(clicks > 0) AS clicked, MAX(created_at) AS last_at FROM igc_events WHERE rule_id = ?`, r.id)!;
+      return { ...r, once_per_person: !!r.once_per_person, stats: { matches: Number(s.total) || 0, dms: Number(s.dms) || 0, replies: Number(s.replies) || 0, failed: Number(s.failed) || 0, clicked: Number(s.clicked) || 0, last_at: s.last_at ?? null } };
     };
     const checkRefs = (loc: string, f: RuleInput) => {
       if (f.workflow_id && !db.get('SELECT 1 FROM workflows WHERE id = ? AND location_id = ?', f.workflow_id, loc)) throw bad('Workflow nicht gefunden');
@@ -381,10 +453,51 @@ export const igCommentsModule: Module = {
       const f = cleanRule(ctx.body);
       checkRefs(ctx.locationId, f);
       if (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM igc_rules WHERE location_id = ?', ctx.locationId)!.n >= 100) throw bad('Höchstens 100 Regeln je Sub-Account');
-      const row = { id: id(), location_id: ctx.locationId, ...f, once_per_person: onceFrom(ctx.body), reply_index: 0, enabled: f.enabled ? 1 : 0, created_at: now(), updated_at: now() };
+      const row = { id: id(), location_id: ctx.locationId, ...f, once_per_person: onceFrom(ctx.body), reply_index: 0, enabled: f.enabled ? 1 : 0, follow_gate: f.follow_gate ? 1 : 0, track_clicks: f.track_clicks ? 1 : 0, created_at: now(), updated_at: now() };
       db.insert('igc_rules', row);
       return ruleOut(ruleOf(ctx.locationId, row.id)!);
     });
+    /** Link rastreado: conta o clique e leva para o destino da regra. */
+    router.get('/hooks/igc-link/:id', 'public', (ctx) => {
+      const ev = db.get<any>('SELECT e.id, r.link_url FROM igc_events e JOIN igc_rules r ON r.id = e.rule_id WHERE e.id = ?', ctx.params.id);
+      if (!ev?.link_url) throw notFound('Link indisponível');
+      db.run('UPDATE igc_events SET clicks = clicks + 1 WHERE id = ?', ev.id);
+      return redirect(ev.link_url);
+    });
+
+    /** Onde o comentário-para-DM está travando, em português, um item por etapa. */
+    router.get('/api/ig-comments/diagnose', 'location', async (ctx) => {
+      const loc = ctx.locationId;
+      const ids = kit()?.ids(loc);
+      const checks: { ok: boolean; label: string; detail: string }[] = [];
+      const add = (ok: boolean, label: string, detail: string) => void checks.push({ ok, label, detail });
+      add(!!ids?.instagram, 'Instagram configurado em Canais', ids?.instagram ? `Conta ${ids.ig_username ? `@${ids.ig_username}` : ids.ig_account_id}` : 'Preencha ID da página, token da página e conta do Instagram em Configurações → Canais.');
+      if (ids?.instagram) {
+        try {
+          await kit()!.graph(loc, 'instagram', 'GET', `${ids.ig_account_id}?fields=username`);
+          add(true, 'Token aceito pela Meta', 'A Meta respondeu com esse token.');
+        } catch (e) {
+          add(false, 'Token aceito pela Meta', `A Meta recusou: ${(e as Error).message}. Gere o token da página de novo.`);
+        }
+        try {
+          const r = await kit()!.graph(loc, 'messenger', 'GET', `${ids.page_id}/subscribed_apps`);
+          const fields: string[] = (r?.data ?? []).flatMap((x: any) => x.subscribed_fields ?? []);
+          add(!!r?.data?.length, 'Página ligada ao app', r?.data?.length ? `Campos: ${fields.join(', ') || '–'}` : 'Clique em “Assinar webhooks” nesta tela.');
+        } catch (e) {
+          add(false, 'Página ligada ao app', (e as Error).message);
+        }
+      }
+      const last = db.get<{ at: string | null }>('SELECT last_webhook_at AS at FROM meta_accounts WHERE location_id = ?', loc)?.at;
+      add(!!last, 'A Meta está chamando o CRM', last ? `Último aviso: ${new Date(last).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : `Nenhum aviso chegou. No app da Meta → Webhooks → Instagram, use a URL ${app.baseUrl()}/hooks/meta/${loc} e o token de verificação de Canais.`);
+      const s = db.get<any>('SELECT * FROM igc_seen WHERE location_id = ?', loc);
+      add(!!s, 'A Meta está entregando comentários', s ? `Último: “${s.text}” – ${s.result}` : 'Nenhum comentário chegou. No app da Meta: Webhooks → Instagram → assine “comments” e “messages”; o app precisa estar no modo Ao vivo, com acesso avançado a instagram_manage_comments.');
+      const on = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM igc_rules WHERE location_id = ? AND enabled = 1', loc)!.n;
+      add(on > 0, 'Regra ligada', on ? `${on} regra(s) ligada(s)` : 'Crie uma regra ou ligue uma existente.');
+      const bad = db.get<any>(`SELECT error, created_at FROM igc_events WHERE location_id = ? AND error != '' ORDER BY created_at DESC LIMIT 1`, loc);
+      add(!bad, 'Último envio sem erro', bad ? `${bad.error}` : 'Nenhum erro registrado.');
+      return { checks };
+    });
+
     router.post('/api/ig-comments/test', 'location', (ctx) => {
       const platform = ctx.body?.platform === 'facebook' ? 'facebook' : 'instagram';
       const hit = pickRule(ctx.locationId, { platform, mediaId: clip(ctx.body?.media_id, 80), text: String(ctx.body?.text ?? '') });
@@ -449,7 +562,7 @@ export const igCommentsModule: Module = {
       const cur = mustRule(ctx);
       const f = cleanRule(ctx.body, cur);
       checkRefs(ctx.locationId, f);
-      db.update('igc_rules', cur.id, { ...f, once_per_person: onceFrom(ctx.body, cur), enabled: f.enabled ? 1 : 0, updated_at: now() }, ctx.locationId);
+      db.update('igc_rules', cur.id, { ...f, once_per_person: onceFrom(ctx.body, cur), enabled: f.enabled ? 1 : 0, follow_gate: f.follow_gate ? 1 : 0, track_clicks: f.track_clicks ? 1 : 0, updated_at: now() }, ctx.locationId);
       return ruleOut(ruleOf(ctx.locationId, cur.id)!);
     });
     router.delete('/api/ig-comments/rules/:id', 'location', (ctx) => {

@@ -7,7 +7,8 @@ import type { MetaChannel } from './meta.js';
  * replies for Instagram, Messenger and WhatsApp. No I/O, no database.
  */
 
-export type RuleKind = 'comment' | 'story_reply';
+/** `dm`: palavra-chave numa mensagem direta; `mention`: alguém te menciona num story. */
+export type RuleKind = 'comment' | 'story_reply' | 'dm' | 'mention';
 export type Platform = 'instagram' | 'facebook' | 'both';
 export type MatchMode = 'contains' | 'exact' | 'any';
 
@@ -37,6 +38,12 @@ export interface RuleInput {
   max_per_hour: number;
   enabled: boolean;
   priority: number;
+  /** Instagram: só entrega o link para quem segue a conta. */
+  follow_gate: boolean;
+  follow_button: string;
+  follow_text: string;
+  /** Conta os cliques no link. */
+  track_clicks: boolean;
 }
 
 export const LIMITS = { dm: 1000, reply: 300, button: 20, keywords: 20, replies: 10, buttons: 3, tags: 10 };
@@ -59,15 +66,15 @@ const list = (v: unknown, max: number, each: number): string[] =>
 /** Validated rule fields (`cur` fills what a PATCH leaves out). */
 export function cleanRule(b: any, cur?: Partial<RuleInput>): RuleInput {
   const v = { ...(cur ?? {}), ...(b ?? {}) } as Record<string, any>;
-  const kind: RuleKind = v.kind === 'story_reply' ? 'story_reply' : 'comment';
+  const kind: RuleKind = ['story_reply', 'dm', 'mention'].includes(v.kind) ? v.kind : 'comment';
   const platform: Platform = ['instagram', 'facebook', 'both'].includes(v.platform) ? v.platform : 'instagram';
-  if (kind === 'story_reply' && platform !== 'instagram') throw bad('Story-Antworten gibt es nur bei Instagram');
+  if (kind !== 'comment' && platform !== 'instagram') throw bad('Story-Antworten, Erwähnungen und Direktnachrichten gibt es nur bei Instagram');
   const scope = v.scope === 'post' && kind === 'comment' ? 'post' : 'all';
   const media = clean(v.media_id, 80).replace(/\s+/g, '');
   if (scope === 'post' && !/^[\w-]{5,80}$/.test(media)) throw bad('Beitrag: bitte die ID des Beitrags oder Reels angeben (Ziffern, bei Facebook mit Unterstrich)');
   const mode: MatchMode = ['contains', 'exact', 'any'].includes(v.match_mode) ? v.match_mode : 'contains';
   const keywords = list(v.keywords, LIMITS.keywords, 60);
-  if (mode !== 'any' && !keywords.length) throw bad('Mindestens ein Stichwort – oder „jeder Kommentar“ wählen');
+  if (mode !== 'any' && !keywords.length && kind !== 'mention') throw bad('Mindestens ein Stichwort – oder „jeder Kommentar“ wählen');
   const dm = clean(v.dm_text, LIMITS.dm);
   const linkUrl = clean(v.link_url, 500);
   if (linkUrl && !HTTPS.test(linkUrl)) throw bad('Link: bitte mit https:// angeben');
@@ -84,17 +91,21 @@ export function cleanRule(b: any, cur?: Partial<RuleInput>): RuleInput {
     scope,
     media_id: scope === 'post' ? media : '',
     media_label: clean(v.media_label, 120),
-    keywords: mode === 'any' ? [] : keywords,
-    match_mode: mode,
-    public_replies: kind === 'story_reply' ? [] : replies,
+    keywords: mode === 'any' || kind === 'mention' ? [] : keywords,
+    match_mode: kind === 'mention' ? 'any' : mode,
+    public_replies: kind === 'comment' ? replies : [],
     dm_text: dm,
     link_url: linkUrl,
-    link_label: clean(v.link_label, LIMITS.button) || 'Jetzt öffnen',
+    link_label: clean(v.link_label, LIMITS.button) || 'Abrir link',
     buttons,
     tags: list(v.tags, LIMITS.tags, 60),
     workflow_id: clean(v.workflow_id, 40),
     max_per_hour: maxPerHour,
     enabled: v.enabled === undefined ? true : !!v.enabled,
+    follow_gate: !!v.follow_gate && platform === 'instagram' && !!linkUrl,
+    follow_button: clean(v.follow_button, LIMITS.button) || 'Quero o link',
+    follow_text: clean(v.follow_text, 600) || 'Quase lá! Me segue aqui no perfil e toca no botão de novo que eu te mando o link. 😉',
+    track_clicks: !!v.track_clicks && !!linkUrl,
     priority: Math.max(-100, Math.min(100, Math.round(Number(v.priority) || 0))),
   };
 }
@@ -214,8 +225,8 @@ export function parseStoryReplies(payload: any): StoryReply[] {
 /** The text and the buttons of a rule's direct message: the link is a button, so people don't have to copy it. */
 export function dmContent(rule: Pick<RuleInput, 'dm_text' | 'link_url' | 'link_label' | 'buttons'>): { text: string; buttons: Button[] } {
   const buttons: Button[] = [...rule.buttons];
-  if (rule.link_url) buttons.unshift({ type: 'url', title: rule.link_label || 'Jetzt öffnen', value: rule.link_url });
-  const text = rule.dm_text || (rule.link_url ? rule.link_label || 'Hier ist dein Link:' : 'Hallo!');
+  if (rule.link_url) buttons.unshift({ type: 'url', title: rule.link_label || 'Abrir link', value: rule.link_url });
+  const text = rule.dm_text || (rule.link_url ? 'Aqui está o seu link:' : 'Oi!');
   return { text, buttons: buttons.slice(0, LIMITS.buttons) };
 }
 
@@ -252,3 +263,33 @@ export function whatsappInteractive(to: string, text: string, buttons: Button[])
 export const describeButtons = (text: string, buttons: Button[]) => (buttons.length ? `${text}\n${buttons.map((b) => `[${b.title}${b.type === 'url' ? ` → ${b.value}` : ''}]`).join(' ')}` : text);
 
 export const channelOf = (platform: 'instagram' | 'facebook'): MetaChannel => (platform === 'instagram' ? 'instagram' : 'messenger');
+
+/** Toques num botão do "siga para receber" (postback ou resposta rápida) e menções em story. */
+export function parseTaps(payload: any): { accountId: string; fromId: string; mid: string; eventId: string }[] {
+  const out: { accountId: string; fromId: string; mid: string; eventId: string }[] = [];
+  if (payload?.object !== 'instagram') return out;
+  for (const entry of Array.isArray(payload?.entry) ? payload.entry : []) {
+    for (const ev of Array.isArray(entry?.messaging) ? entry.messaging : []) {
+      const from = String(ev?.sender?.id ?? '');
+      const data = String(ev?.postback?.payload ?? ev?.message?.quick_reply?.payload ?? '');
+      if (!from || ev?.message?.is_echo || !data.startsWith('igc:')) continue;
+      // a mesma chave que o canal usa para gravar a mensagem (services/meta.ts)
+      const mid = String(ev.postback?.mid ?? ev.message?.mid ?? `pb:${from}:${ev.timestamp}`);
+      out.push({ accountId: String(entry.id ?? ''), fromId: from, mid, eventId: data.slice(4) });
+    }
+  }
+  return out;
+}
+
+export function parseMentions(payload: any): StoryReply[] {
+  const out: StoryReply[] = [];
+  if (payload?.object !== 'instagram') return out;
+  for (const entry of Array.isArray(payload?.entry) ? payload.entry : []) {
+    for (const ev of Array.isArray(entry?.messaging) ? entry.messaging : []) {
+      const m = ev?.message;
+      if (!m || m.is_echo || m.is_deleted || !m.mid || !ev?.sender?.id || !(m.attachments ?? []).some((a: any) => a?.type === 'story_mention')) continue;
+      out.push({ accountId: String(entry.id ?? ''), fromId: String(ev.sender.id), mid: String(m.mid), text: '', storyId: '' });
+    }
+  }
+  return out;
+}
