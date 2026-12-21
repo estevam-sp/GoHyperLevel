@@ -57,3 +57,45 @@ export function emailCancelada(app: App, locationId: string, a: { calendar: stri
   const dinheiro = a.refund === 'refunded' ? '\nSeu pagamento será devolvido.' : a.refund === 'manual' ? '\nVamos falar com você sobre a devolução do pagamento.' : '';
   return { subject: `Reunião cancelada: ${a.calendar}`, body: `Olá!\n\n${inicio}${a.motivo ? `\n${a.motivo}` : ''}${dinheiro}\n\nPara marcar um novo horário: ${a.book}` };
 }
+
+/** Fuso de exibição: o padrão alemão do sistema vira o de São Paulo (função ligada). */
+export const fusoBr = (app: App, locationId: string, tz: string): string => (ptLigado(app, locationId) && tz === 'Europe/Berlin' ? 'America/Sao_Paulo' : tz);
+
+/** Páginas públicas da agenda: textos fixos em alemão → português. */
+const PAGINA: [string, string][] = [
+  ['einen Termin zu buchen', 'agendar uma reunião'],
+  ['den Termin abzusagen', 'cancelar a reunião'],
+  ['Bitte JavaScript einschalten, um', 'Ative o JavaScript para'],
+  ['Termin verwalten', 'Sua reunião'],
+  [' Minuten', ' minutos'],
+  ['Lade freie Termine…', 'Carregando horários…'],
+  ['← Früher', '← Antes'],
+  ['Später →', 'Depois →'],
+  ['Zeiten in deiner Zeitzone:', 'Horários no seu fuso:'],
+  ['>ändern<', '>alterar<'],
+  ['Vorname *', 'Nome *'],
+  ['>Nachname<', '>Sobrenome<'],
+  ['E-Mail *', 'E-mail *'],
+  ['>Telefon<', '>Telefone<'],
+  ['Worum geht es?', 'Sobre o que vamos conversar?'],
+  ['Ich bin einverstanden, dass meine Angaben zur Terminvereinbarung gespeichert werden.', 'Concordo que meus dados sejam guardados para marcar a reunião.'],
+  ['>Termin buchen<', '>Agendar<'],
+  [' – keine freien Zeiten', ' – sem horários'],
+  ['Keine freien Zeiten an diesem Tag.', 'Sem horários neste dia.'],
+  ["+ ' Uhr'", "+ ''"],
+  ["j.error || 'Fehler'", "r.status === 409 ? 'Esse horário não está mais livre.' : (j.error || 'Erro')"],
+  ['Termin gebucht! ✅', 'Reunião agendada! ✅'],
+  ['Eine Bestätigung kommt per E-Mail.', 'A confirmação chega por e-mail.'],
+  ['In Kalender eintragen', 'Adicionar à minha agenda'],
+  ["toLocaleDateString('de-DE'", "toLocaleDateString('pt-BR'"],
+  ["toLocaleTimeString('de-DE'", "toLocaleTimeString('pt-BR'"],
+  ["toLocaleString('de-DE'", "toLocaleString('pt-BR'"],
+  ['>abgesagt<', '>cancelada<'],
+  ['>bestätigt<', '>confirmada<'],
+  ['Neuen Termin buchen', 'Agendar outra reunião'],
+  ['>Termin absagen<', '>Cancelar reunião<'],
+  ['Termin wirklich absagen?', 'Cancelar mesmo a reunião?'],
+  ['Absagen ging nicht.', 'Não foi possível cancelar.'],
+];
+export const paginaPt = (app: App, locationId: string, page: string): string =>
+  ptLigado(app, locationId) ? PAGINA.reduce((s, [de, pt]) => s.split(de).join(pt), page) : page;

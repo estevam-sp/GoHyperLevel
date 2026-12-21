@@ -138,8 +138,9 @@ export const conversationsModule: Module = {
       const to = str(ctx.body.to, 'Empfänger', { required: true });
       try {
         if (ctx.body.channel === 'sms') return await deliverSms(loc, to, `Test von ${loc.name}: SMS-Versand funktioniert.`);
-        const body = `Hallo,\n\ndiese Test-E-Mail kommt von ${loc.name}. Der Versand funktioniert.`;
-        return await deliverEmail(loc, { to, subject: 'Test-E-Mail', text: body, html: textToHtml(body) });
+        const pt = !!app.services.folegoOn?.(loc.id); // Fork
+        const body = pt ? `Olá,\n\neste e-mail de teste foi enviado por ${loc.name}. O envio está funcionando.` : `Hallo,\n\ndiese Test-E-Mail kommt von ${loc.name}. Der Versand funktioniert.`;
+        return await deliverEmail(loc, { to, subject: pt ? 'E-mail de teste' : 'Test-E-Mail', text: body, html: textToHtml(body) });
       } catch (e) {
         throw bad(`Versand fehlgeschlagen: ${(e as Error).message}`);
       }

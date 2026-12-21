@@ -9,7 +9,7 @@ import { addTags, contactVars, getContact, logActivity, upsertContact } from '..
 import { notifyTeam, sendToContact } from '../services/messaging.js';
 import { createOpportunity } from '../services/opportunities.js';
 import { limitBlocks, normalizeBookingSettings, todayOf, windowsFor } from '../services/booking-rules.js';
-import { emPortugues, ptLigado, quando } from '../services/folego-textos.js'; // Fork
+import { emPortugues, fusoBr, paginaPt, ptLigado, quando } from '../services/folego-textos.js'; // Fork
 
 export type Availability = Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string][]>>;
 
@@ -127,7 +127,7 @@ export function apptVars(app: App, appt: any, cal: CalendarRow) {
   return {
     appointment: {
       ...appt,
-      start_text: ptLigado(app, cal.location_id) ? quando(appt.start_at, cal.timezone) : formatInTz(appt.start_at, cal.timezone) + ` (${cal.timezone})`,
+      start_text: ptLigado(app, cal.location_id) ? quando(appt.start_at, fusoBr(app, cal.location_id, cal.timezone)) : formatInTz(appt.start_at, cal.timezone) + ` (${cal.timezone})`,
       manage_url: `${app.baseUrl()}/book/manage/${appt.manage_token}`,
       // Team calendars (modules/teamcal*.ts): who hosts, and the video link made for this appointment.
       ...(app.services.teamcalVars?.(appt) ?? {}),
@@ -339,7 +339,7 @@ $('step2').onsubmit = async (e) => {
 };
 load();
 </script>`;
-  return publicPage({ title: `${cal.name} – ${loc.name}`, body, color: cal.color, embed });
+  return paginaPt(app, cal.location_id, publicPage({ title: `${cal.name} – ${loc.name}`, body, color: cal.color, embed })); // Fork
 }
 
 export const calendarsModule: Module = {
@@ -388,7 +388,7 @@ export const calendarsModule: Module = {
     router.post('/api/calendars', 'location', (ctx) => {
       const b = ctx.body;
       const name = str(b.name, 'Name', { required: true, max: 120 });
-      const tz = b.timezone || app.location(ctx.locationId)!.timezone;
+      const tz = b.timezone || fusoBr(app, ctx.locationId, app.location(ctx.locationId)!.timezone); // Fork
       if (!isValidTz(tz)) throw bad('Unbekannte Zeitzone');
       const row = {
         id: id(),
@@ -586,12 +586,12 @@ export const calendarsModule: Module = {
       const cancelled = a.status === 'cancelled';
       const body = `<div class="wrap"><div class="card">
         <h1>${escapeHtml(cal.name)}</h1>
-        <p>${escapeHtml(formatInTz(a.start_at, cal.timezone))} (${escapeHtml(cal.timezone)})</p>
+        <p>${escapeHtml(ptLigado(app, cal.location_id) ? quando(a.start_at, fusoBr(app, cal.location_id, cal.timezone)) : `${formatInTz(a.start_at, cal.timezone)} (${cal.timezone})`)}</p>
         <p>Status: <strong>${cancelled ? 'abgesagt' : 'bestätigt'}</strong></p>
         ${cancelled ? `<a class="btn" href="/book/${escapeHtml(cal.slug)}">Neuen Termin buchen</a>` : `${noscriptNotice('den Termin abzusagen')}<div class="row"><a class="btn secondary" href="/book/ics/${escapeHtml(a.manage_token)}">In Kalender eintragen</a><button id="cancel" class="btn">Termin absagen</button></div>`}
         <p id="msg" class="muted"></p></div></div>
         <script>const b=document.getElementById('cancel'); if (b) b.onclick=async()=>{ if(!confirm('Termin wirklich absagen?'))return; const r=await fetch('/api/public/appointments/${escapeHtml(a.manage_token)}/cancel',{method:'POST'}); if(r.ok) location.reload(); else document.getElementById('msg').textContent='Absagen ging nicht.'; };</script>`;
-      return html(publicPage({ title: 'Termin verwalten', body, color: cal.color }));
+      return html(paginaPt(app, cal.location_id, publicPage({ title: 'Termin verwalten', body, color: cal.color }))); // Fork
     });
     router.post('/api/public/appointments/:token/cancel', 'public', (ctx) => {
       const a = db.get('SELECT * FROM appointments WHERE manage_token = ?', ctx.params.token);
