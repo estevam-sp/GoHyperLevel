@@ -8,10 +8,11 @@ import { Field, Input, act, useLoad } from '../ui';
  * Texto fixo em português (fork da agência).
  */
 
-type S = { cadence_on: boolean; notify_phone: string; pixel_id: string; email_on: boolean; sdr_on: boolean; calendar_id: string; atendente: string; instructions: string; texts: Record<string, string>; media: Record<string, string>; limit_on: boolean; daily_limit: number; start_hour: number; end_hour: number; weekdays: string[]; auto_number_id: string };
-type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string; calendars: { id: string; name: string }[]; is_folego: boolean; defaults: { atendente: string; instructions: string; texts: Record<string, string> }; steps: { key: string; day: number; at: string; after: number; media: string }[] };
-const MEDIA: [string, string][] = [['mariana', 'Vídeo 1 (depoimento)'], ['suprindo', 'Vídeo 2 (cliente)'], ['print', 'Imagem de resultado'], ['audio1', 'Áudio 1'], ['audio2', 'Áudio 2']];
+type S = { cadence_on: boolean; notify_phone: string; pixel_id: string; email_on: boolean; sdr_on: boolean; meeting_on: boolean; group_on: boolean; calendar_id: string; atendente: string; instructions: string; texts: Record<string, string>; media: Record<string, string>; limit_on: boolean; daily_limit: number; start_hour: number; end_hour: number; weekdays: string[]; auto_number_id: string };
+type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string; calendars: { id: string; name: string }[]; is_folego: boolean; meet_ready: boolean; defaults: { atendente: string; instructions: string; texts: Record<string, string> }; steps: { key: string; day: number; at: string; after: number; media: string }[] };
+const MEDIA: [string, string][] = [['mariana', 'Vídeo 1 (depoimento)'], ['suprindo', 'Vídeo 2 (cliente)'], ['print', 'Imagem de resultado'], ['audio1', 'Áudio 1'], ['audio2', 'Áudio 2'], ['noshow', 'Áudio para quem faltou']];
 const MAIN: [string, string][] = [['confirmation', 'Assim que o lead entra'], ['opening', 'Primeira pergunta da IA (classe C)'], ['booked', 'Quando marca a reunião'], ['robot', 'Quando perguntam se é robô']];
+const MEETING: [string, string][] = [['invite', 'Convite (logo depois de marcar)'], ['groupmsg', 'Aviso do grupo de WhatsApp'], ['moved', 'Quando você remarca'], ['eve', 'Véspera, 17h (pede confirmação)'], ['morning', 'Manhã da reunião, 8h'], ['h1', '1 hora antes'], ['g10', '10 min antes, dentro do grupo'], ['group_name', 'Nome do grupo'], ['group_welcome', 'Primeira mensagem do grupo'], ['noshow1', 'Faltou: 10 min depois'], ['noshow2', 'Faltou: 3 horas depois (com 2 horários)'], ['noshow3', 'Faltou: dia seguinte (legenda do áudio)']];
 const whenLabel = (s: Info['steps'][number]) => `Dia ${s.day} · ${s.at || (s.after ? `${s.after} min depois` : 'na entrada')}${s.media ? ` · legenda de ${MEDIA.find(([k]) => k === s.media)?.[1]}` : ''}`;
 const DAYS: [string, string][] = [['mon', 'Seg'], ['tue', 'Ter'], ['wed', 'Qua'], ['thu', 'Qui'], ['fri', 'Sex'], ['sat', 'Sáb'], ['sun', 'Dom']];
 
@@ -127,10 +128,26 @@ export function FolegoFunilCard() {
               <textarea rows={6} style={{ width: '100%' }} value={s.instructions} placeholder={d.instructions} onChange={(e) => set({ instructions: e.target.value })} />
             </Field>
             {MAIN.map(([k, label]) => textBox(k, label))}
+            <h4 style={{ margin: '12px 0 4px' }}>Depois de marcar a reunião</h4>
+            <p className="muted small">Também: <code>{'{hora}'}</code>, <code>{'{link}'}</code>, <code>{'{grupo}'}</code> e <code>{'{opcoes}'}</code>. Linha com link, grupo ou opções que não existem some sozinha.</p>
+            {MEETING.map(([k, label]) => textBox(k, label))}
             <h4 style={{ margin: '12px 0 4px' }}>Cadência</h4>
             {info.data.steps.map((st) => textBox(st.key, whenLabel(st)))}
             <button type="button" className="btn" onClick={() => set({ texts: {}, atendente: '', instructions: '' })}>Restaurar textos padrão</button>
           </details>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
+            <input type="checkbox" checked={s.meeting_on} onChange={(e) => set({ meeting_on: e.target.checked })} />
+            <strong>{s.meeting_on ? 'Pós-agendamento ligado' : 'Pós-agendamento desligado'}</strong> (sala do Meet, convite, lembretes e recuperação de quem falta)
+          </label>
+          {s.meeting_on && (
+            <>
+              {!info.data.meet_ready && <p className="muted small">⚠️ Para criar a sala do Meet, conecte o Google Calendar em Minha conta. Sem isso o convite sai sem link e você recebe um aviso.</p>}
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
+                <input type="checkbox" checked={s.group_on} onChange={(e) => set({ group_on: e.target.checked })} />
+                Criar um grupo de WhatsApp com o lead e mandar o link de entrada
+              </label>
+            </>
+          )}
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
             <input type="checkbox" checked={s.email_on} onChange={(e) => set({ email_on: e.target.checked })} />
             O e-mail já sai de verdade (libera a mensagem “mandei no seu e-mail”)

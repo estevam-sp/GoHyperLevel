@@ -7,7 +7,7 @@ export const STAGES = ['Novo lead', 'Follow 1', 'Follow 2', 'Follow 3', 'Follow 
 export const STOP_STAGES = ['Reunião agendada', 'Reunião realizada', 'Proposta', 'Negociação', 'Ganho', 'Nutrição', 'Sem resposta', 'Perdido'];
 export const START_TAG = 'cadencia-folego';
 
-export type MediaKey = 'mariana' | 'print' | 'suprindo' | 'audio1' | 'audio2';
+export type MediaKey = 'mariana' | 'print' | 'suprindo' | 'audio1' | 'audio2' | 'noshow';
 export interface Step {
   day: number;
   /** 'HH:MM' no fuso da subconta; vazio = minutos depois da entrada (`after`). */
@@ -59,8 +59,11 @@ export const STEPS: Step[] = [
 /** "Respondeu e sumiu": dias depois da última resposta. Textos ainda não escritos: o sistema avisa o usuário. */
 export const GHOST_DAYS = [1, 2, 4, 7];
 
-export const fillText = (t: string, c: { first_name?: string; company?: string }, extra: { atendente?: string; minha_empresa?: string; quando?: string } = {}) =>
-  t.replaceAll('{atendente}', extra.atendente || 'a equipe').replaceAll('{minha_empresa}', extra.minha_empresa || '').replaceAll('{quando}', extra.quando || '').replaceAll('{nome}', c.first_name || '').replaceAll('{empresa}', c.company || 'sua empresa').replace(/^, /, '').replace(' ,', ',');
+export const fillText = (t: string, c: { first_name?: string; company?: string }, extra: Record<string, string | undefined> = {}) =>
+  Object.entries(extra)
+    .filter(([k]) => !['atendente', 'minha_empresa', 'quando'].includes(k))
+    .reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v ?? ''), t)
+    .replaceAll('{atendente}', extra.atendente || 'a equipe').replaceAll('{minha_empresa}', extra.minha_empresa || '').replaceAll('{quando}', extra.quando || '').replaceAll('{nome}', c.first_name || '').replaceAll('{empresa}', c.company || 'sua empresa').replace(/^, /, '').replace(' ,', ',');
 
 const localHour = (d: Date, tz: string) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(d));
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -112,8 +115,25 @@ export const stepKey = (s: Step) => `d${s.day}-${s.at ?? s.after ?? 0}`;
 export const MESSAGE_STEPS = STEPS.filter((s) => !s.call);
 export const ROBOT_REPLY = 'Sou um assistente automático da {minha_empresa}, sim. Já chamei {atendente} para continuar a conversa com você.';
 
+/** Mensagens depois de marcar a reunião: iguais para todas as subcontas (só mudam as variáveis). */
+export const MEETING_TEXTS: Record<string, string> = {
+  invite: '{nome}, nossa conversa está marcada para {quando}.\nA sala é esta: {link}\nQuem decide sobre esse assunto na {empresa} precisa estar junto, combinado? Qualquer imprevisto me avisa por aqui.',
+  groupmsg: 'Criei um grupo no WhatsApp com a gente para facilitar o dia da conversa: {grupo}',
+  moved: '{nome}, remarquei a nossa conversa para {quando}.\nA sala continua esta: {link}',
+  eve: 'Boa tarde, {nome}! Amanhã às {hora} é a nossa conversa. Você confirma que consegue? Responde aqui com um sim.',
+  morning: 'Bom dia, {nome}! Hoje às {hora} a gente se encontra.\nA sala: {link}',
+  h1: '{nome}, daqui a 1 hora é a nossa conversa.\nA sala: {link}',
+  g10: 'Pessoal, em 10 minutos a gente começa.\n{link}',
+  group_name: '{minha_empresa} + {empresa}',
+  group_welcome: 'Oi! Esse grupo é para a nossa conversa de {quando}.\n{link}',
+  noshow1: '{nome}, estou na sala te esperando. Aconteceu alguma coisa? Se preferir, a gente remarca agora.\n{link}',
+  noshow2: '{nome}, sem problema, acontece. Consigo remarcar para {opcoes}. Qual fica melhor?\nSe nenhum servir, me diz um dia e horário que funcione.',
+  noshow3: '{nome}, vou deixar esse áudio, é rápido. Se ainda fizer sentido, é só me chamar que a gente remarca.',
+};
+
 /** Os textos aprovados da Fôlego: padrão só de quem é a Fôlego (citam nomes e casos reais). */
 const FOLEGO: Record<string, string> = {
+  ...MEETING_TEXTS,
   confirmation: CONFIRMATION,
   opening: AI_OPENING,
   booked: 'Fechado! Ficou marcada nossa conversa para {quando}. Qualquer imprevisto me avisa por aqui.',
@@ -123,6 +143,7 @@ const FOLEGO: Record<string, string> = {
 
 /** Padrão das demais subcontas: neutro, sem nome de pessoa, nicho ou caso de outro. */
 const GENERIC: Record<string, string> = {
+  ...MEETING_TEXTS,
   ...Object.fromEntries(MESSAGE_STEPS.map((s) => [stepKey(s), ''])),
   confirmation: 'Olá, {nome}! Aqui é da {minha_empresa}. Recebi o seu cadastro, deu tudo certo!',
   opening: 'Me conta uma coisa, {nome}: o que você está procurando resolver agora?',

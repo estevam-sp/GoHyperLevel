@@ -10,6 +10,7 @@ import { id, now } from '../core/util.js';
 import { getContact, logActivity, upsertContact } from '../services/contacts.js';
 import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
 import { CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, TEXT_KEYS, classify, defaultAtendente, defaultInstructions, defaultTexts, isFolego, stepKey, MESSAGE_STEPS, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { registerReuniao } from '../services/folego-reuniao.js';
 import { bookableCalendars } from '../services/ai-booking.js';
 import { dataBr, sdrFor } from '../services/folego-sdr.js';
 import { quizPage } from '../services/folego-quiz.js';
@@ -38,6 +39,10 @@ export interface FunilSettings {
   sdr_on: boolean;
   /** Calendário da reunião; vazio = o único disponível. */
   calendar_id: string;
+  /** Depois de marcar: sala do Meet, convite, lembretes e no-show. */
+  meeting_on: boolean;
+  /** Cria um grupo de WhatsApp com o lead para o dia da reunião. */
+  group_on: boolean;
   /** Quem assina as mensagens; vazio = padrão da subconta. */
   atendente: string;
   /** Instruções extras do SDR; vazio = padrão da subconta. */
@@ -48,9 +53,9 @@ export interface FunilSettings {
   media: Partial<Record<MediaKey, string>>;
 }
 
-export const DEFAULTS: FunilSettings = { limit_on: false, daily_limit: 40, start_hour: 8, end_hour: 20, weekdays: [...DAYS], auto_number_id: '', cadence_on: false, notify_phone: '', pixel_id: '', email_on: false, sdr_on: false, calendar_id: '', atendente: '', instructions: '', texts: {}, media: {} };
+export const DEFAULTS: FunilSettings = { limit_on: false, daily_limit: 40, start_hour: 8, end_hour: 20, weekdays: [...DAYS], auto_number_id: '', cadence_on: false, notify_phone: '', pixel_id: '', email_on: false, sdr_on: false, meeting_on: false, group_on: false, calendar_id: '', atendente: '', instructions: '', texts: {}, media: {} };
 
-const MEDIA_KEYS: MediaKey[] = ['mariana', 'print', 'suprindo', 'audio1', 'audio2'];
+const MEDIA_KEYS: MediaKey[] = ['mariana', 'print', 'suprindo', 'audio1', 'audio2', 'noshow'];
 
 /** Só dígitos, com 55 na frente quando vier só DDD + número. */
 export const phoneBr = (v: string) => {
@@ -77,6 +82,8 @@ export const clampSettings = (b: Record<string, any>, cur: FunilSettings): Funil
     pixel_id: b.pixel_id === undefined ? cur.pixel_id : String(b.pixel_id).replace(/\D/g, '').slice(0, 30),
     email_on: b.email_on === undefined ? cur.email_on : !!b.email_on,
     sdr_on: b.sdr_on === undefined ? cur.sdr_on : !!b.sdr_on,
+    meeting_on: b.meeting_on === undefined ? cur.meeting_on : !!b.meeting_on,
+    group_on: b.group_on === undefined ? cur.group_on : !!b.group_on,
     calendar_id: b.calendar_id === undefined ? cur.calendar_id : String(b.calendar_id).slice(0, 64),
     atendente: b.atendente === undefined ? cur.atendente : String(b.atendente).trim().slice(0, 60),
     instructions: b.instructions === undefined ? cur.instructions : String(b.instructions).trim().slice(0, 4000),
@@ -102,6 +109,15 @@ export function nextOpen(s: Pick<FunilSettings, 'start_hour' | 'end_hour' | 'wee
 export const folegoFunilModule: Module = {
   name: 'folego-funil',
   migrations: [
+    [
+      '003-reuniao',
+      `CREATE TABLE funil_meetings (
+        appointment_id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, contact_id TEXT NOT NULL,
+        start_at TEXT NOT NULL, seen_at TEXT NOT NULL, group_jid TEXT NOT NULL DEFAULT '', group_link TEXT NOT NULL DEFAULT '', group_tried INTEGER NOT NULL DEFAULT 0,
+        noshow_at TEXT, noshow_step INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX funil_meetings_open ON funil_meetings(done, start_at);
+      CREATE TABLE funil_sent (appointment_id TEXT NOT NULL, kind TEXT NOT NULL, start_at TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (appointment_id, kind, start_at));`,
+    ],
     ['001-init', `CREATE TABLE funil_settings (location_id TEXT PRIMARY KEY REFERENCES locations(id) ON DELETE CASCADE, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL);`],
     [
       '002-cadencia',
@@ -344,6 +360,26 @@ export const folegoFunilModule: Module = {
       }
     };
     app.services.funilTick = tick;
+    const meetingOn = (loc: string) => cadenceOn(loc) && read(loc).meeting_on;
+    registerReuniao(app, {
+      on: meetingOn,
+      groupOn: (loc) => meetingOn(loc) && read(loc).group_on,
+      calendarId: (loc) => read(loc).calendar_id,
+      text: textOf,
+      who,
+      notify,
+      send: async (loc, contact, text) => (text ? sendText(loc, contact, text) : undefined),
+      sendMedia: async (loc, contact, key, caption) => (read(loc).media[key] ? sendMedia(loc, contact, key, caption) : caption ? sendText(loc, contact, caption) : undefined),
+      gate: (loc) => app.services.funilGate(loc),
+      numberId: numberFor,
+      notifyPhone: (loc) => read(loc).notify_phone,
+      tz: tzOf,
+      company: nameOf,
+      atendente: atendenteOf,
+      move,
+      oppOf: (loc, contactId) => db.get(`SELECT * FROM opportunities WHERE location_id = ? AND contact_id = ? AND pipeline_id = ? ORDER BY created_at DESC`, loc, contactId, pipeline(loc).id),
+    });
+    app.onTick(() => app.services.funilReuniaoTick());
     app.services.funilStart = start;
     app.onTick(() => tick());
 
@@ -356,6 +392,7 @@ export const folegoFunilModule: Module = {
       const m = e.data.message;
       if (m?.channel !== 'whatsapp' || m.direction !== 'in' || !cadenceOn(e.locationId)) return;
       const loc = e.locationId;
+      app.services.funilReuniaoReply?.(loc, m.contact_id, String(m.body));
       const r = db.get('SELECT * FROM funil_leads WHERE location_id = ? AND contact_id = ?', loc, m.contact_id);
       if (!r || r.status !== 'active') return;
       const contact = getContact(app, loc, m.contact_id);
@@ -374,6 +411,10 @@ export const folegoFunilModule: Module = {
       const opp = e.data.opportunity;
       if (!opp || !cadenceOn(e.locationId) || !STOP_STAGES.includes(stageName(e.locationId, opp))) return;
       const name = stageName(e.locationId, opp);
+      if (name === 'Reunião agendada' && meetingOn(e.locationId) && !db.get(`SELECT 1 FROM appointments WHERE location_id = ? AND contact_id = ? AND status = 'confirmed' AND start_at > ?`, e.locationId, opp.contact_id, new Date().toISOString())) {
+        const c = getContact(app, e.locationId, opp.contact_id);
+        if (c) notify(e.locationId, `📌 ${who(c)} está em Reunião agendada, mas não há horário na Agenda. Marque lá para eu mandar convite e lembretes.`);
+      }
       stop(e.locationId, opp.contact_id, `Card movido para ${name}`);
       if (['Reunião realizada', 'Proposta', 'Negociação', 'Ganho', 'Perdido'].includes(name)) app.services.waAiOff?.(e.locationId, opp.contact_id, `Card movido para ${name}`);
     });
@@ -452,6 +493,7 @@ export const folegoFunilModule: Module = {
       settings: read(ctx.locationId),
       numbers: db.all('SELECT id, label, phone, status FROM evo_numbers WHERE location_id = ? ORDER BY created_at', ctx.locationId),
       library: db.all('SELECT id, label, name FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', ctx.locationId),
+      meet_ready: !!db.get(`SELECT 1 FROM oauth_connections WHERE purpose = 'calendar' AND provider = 'google' AND status = 'ok'`),
       calendars: bookableCalendars(app, ctx.locationId).map((c) => ({ id: c.id, name: c.name })),
       // A página do quiz é da Fôlego (nichos e marca): só aparece para ela.
       is_folego: isFolego(nameOf(ctx.locationId)),
