@@ -4,6 +4,7 @@ import { Badge, Check, Copy, Empty, Field, Input, Modal, Select, Spinner, Textar
 import { Choice, LinesEditor, Section, StatusBadge, eur, fromCents, fromDraft, sumNet, toCents, toDraft, type LineDraft } from './SalesKit';
 import { Later, lazyPages } from '../lazy';
 import { SortableGrid } from '../sortable/Sortable';
+import { PropostaButton, PropostaPdf } from './FolegoProposta'; // Fork
 
 // Internal approval (docs/sales.md#internal-approval): its own chunk, shown only where a rule or a request exists.
 const { QuoteApprovalPanel, QuoteApprovalInbox } = lazyPages(() => import('./QuoteApproval'), 'QuoteApprovalPanel', 'QuoteApprovalInbox');
@@ -176,6 +177,7 @@ export function QuoteEditor({ id, onClose, onChanged }: { id: string; onClose: (
         </span>
         {data.valid_until && <span className="muted">gültig bis {d(`${data.valid_until}T12:00:00`)}</span>}
       </div>
+      <PropostaPdf quoteId={id} salvar={async () => (draft ? save(true) : true)} onSent={refresh} />
       <Later>
         <QuoteApprovalPanel quoteId={id} version={data.updated_at} />
       </Later>
@@ -339,6 +341,7 @@ export function SalesQuotes() {
           <Select value={status} onChange={setStatus} placeholder="Alle Status" options={Object.entries<string>(s?.labels ?? { draft: 'Entwurf', sent: 'Gesendet', accepted: 'Angenommen' })} />
         </div>
         <span className="grow" />
+        <PropostaButton />
         <button className="btn" onClick={() => setPick(true)} data-tour="quote-new">
           + Neues Angebot
         </button>
