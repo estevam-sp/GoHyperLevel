@@ -128,7 +128,7 @@ function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => voi
         </p>
       ) : (
         <>
-          {folego ? <FolegoImport onCsv={setCsv} /> : (
+          {folego ? <FolegoImport onCsv={setCsv} onDone={onDone} /> : (
           <>
           <p className="muted">{t('Kopfzeile mit z. B. Vorname, Nachname, E-Mail, Telefon, Firma, Tags. GHL-Exporte werden erkannt. Doppelte E-Mails/Telefonnummern werden zusammengeführt.')}</p>
           <Field label={t('Datei')}>

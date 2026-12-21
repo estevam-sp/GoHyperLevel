@@ -1,8 +1,9 @@
 /* i18n-ignore */
 // Fork Fôlego: planilha modelo e contatos do celular dentro de "Importar contatos".
 import { useState } from 'react';
+import { api } from '../api';
 import { readCsvFile } from '../csv-file';
-import { Field, Textarea, toast } from '../ui';
+import { act, confirmAsk, Field, Textarea, toast, useLoad } from '../ui';
 import { MODELO, lerVcf, paraCsv, planilhaPt, type Pessoa } from '../folego-import';
 
 type Agenda = { select: (campos: string[], o: { multiple: boolean }) => Promise<{ name?: string[]; tel?: string[]; email?: string[] }[]> };
@@ -15,7 +16,37 @@ function baixarModelo() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function FolegoImport({ onCsv }: { onCsv: (csv: string) => void }) {
+/** Um clique: os contatos vêm do número conectado em Conexões, no iPhone e no Android. */
+function DoWhatsApp({ onDone }: { onDone: () => void }) {
+  const data = useLoad(() => api.get<{ numbers: { id: string; label: string }[] }>('/api/settings/evolution'), []);
+  const [busy, setBusy] = useState(false);
+  const [feito, setFeito] = useState('');
+  const numeros = data.data?.numbers ?? [];
+
+  async function importar(id: string) {
+    if (!(await confirmAsk('Importar os contatos deste WhatsApp? Contatos pessoais também podem vir; todos ganham a tag “importado do WhatsApp”. Nenhuma mensagem é enviada.'))) return;
+    setBusy(true);
+    const r = await act(() => api.post<{ created: number; existing: number }>(`/api/settings/evolution/numbers/${id}/contacts`, {}));
+    setBusy(false);
+    if (!r) return;
+    setFeito(`${r.created} novos contatos importados; ${r.existing} já estavam no CRM.`);
+    onDone();
+  }
+
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {numeros.map((n) => (
+        <button key={n.id} type="button" className="btn" disabled={busy} onClick={() => void importar(n.id)} style={{ marginRight: 8 }}>
+          {busy ? 'Importando…' : numeros.length > 1 ? `Importar do WhatsApp – ${n.label}` : 'Importar contatos do WhatsApp'}
+        </button>
+      ))}
+      {data.data && !numeros.length && <p className="small muted">Para importar com um clique, conecte o WhatsApp em Conexões.</p>}
+      {feito && <p role="status">{feito}</p>}
+    </div>
+  );
+}
+
+export function FolegoImport({ onCsv, onDone }: { onCsv: (csv: string) => void; onDone: () => void }) {
   const [info, setInfo] = useState('');
   const [colado, setColado] = useState('');
   const agenda = (navigator as unknown as { contacts?: Agenda }).contacts;
@@ -52,7 +83,8 @@ export function FolegoImport({ onCsv }: { onCsv: (csv: string) => void }) {
 
   return (
     <>
-      <p className="muted">Envie uma planilha (CSV) ou os contatos do celular (.vcf). Telefones e e-mails repetidos são unidos.</p>
+      <DoWhatsApp onDone={onDone} />
+      <p className="muted">Ou envie uma planilha (CSV) ou os contatos do celular (.vcf). Telefones e e-mails repetidos são unidos.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <button type="button" className="btn small secondary" onClick={baixarModelo}>
           Baixar planilha modelo

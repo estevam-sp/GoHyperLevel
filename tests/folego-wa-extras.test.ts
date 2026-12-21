@@ -18,6 +18,14 @@ const fake = async (url: string, init: RequestInit = {}) => {
   const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
   if (path === '/instance/create') webhook = new URL(body.webhook.url).pathname;
   if (path.startsWith('/chat/findMessages/')) return json({ messages: { total: history.length, pages: 1, currentPage: 1, records: history } });
+  if (path.startsWith('/chat/findContacts/'))
+    return json([
+      { remoteJid: '5511955550000@s.whatsapp.net', pushName: 'Bruna' },
+      { remoteJid: '5511955550001@s.whatsapp.net', pushName: '5511955550001' },
+      { remoteJid: '123@g.us', pushName: 'Grupo' },
+      { remoteJid: '999@lid', pushName: 'Oculto' },
+      { remoteJid: '5511955550002@s.whatsapp.net', pushName: 'Membro', type: 'group_member' },
+    ]);
   if (path.startsWith('/chat/getBase64FromMediaMessage/')) return json({ base64: Buffer.from('conteudo').toString('base64'), mimetype: 'image/jpeg' });
   if (path.startsWith('/chat/fetchProfilePictureUrl/')) return json({ profilePictureUrl: 'https://pps.whatsapp.net/foto.jpg' });
   if (path === '/foto.jpg') return new Response('bytes-da-foto');
@@ -113,5 +121,23 @@ describe('lead de anúncio', () => {
     expect(JSON.parse(c.tags)).toEqual(expect.arrayContaining(['anúncio', 'anúncio: Promo de Verão']));
     const notes = t.app.db.all<any>(`SELECT body FROM notes WHERE contact_id = ? AND body LIKE '%Promo de Verão%'`, c.id);
     expect(notes).toHaveLength(1);
+  });
+});
+
+describe('importar contatos do WhatsApp', () => {
+  const importar = () => t.api.post(`/api/settings/evolution/numbers/${numberId}/contacts`, {});
+  it('não existe sem a função ligada', async () => {
+    flag('off');
+    expect((await importar()).status).toBe(404);
+    flag('all');
+  });
+  it('traz só pessoas com número, uma vez, com a tag', async () => {
+    flag('all');
+    expect((await importar()).data).toMatchObject({ created: 2, existing: 0 });
+    expect((await importar()).data).toMatchObject({ created: 0, existing: 2 });
+    const rows = t.app.db.all<any>("SELECT first_name, phone FROM contacts WHERE phone LIKE '+55119555%' ORDER BY phone");
+    expect(rows.map((r) => r.phone)).toEqual(['+5511955550000', '+5511955550001']);
+    expect(rows[0].first_name).toBe('Bruna');
+    expect(rows[1].first_name ?? '').not.toContain('5511');
   });
 });

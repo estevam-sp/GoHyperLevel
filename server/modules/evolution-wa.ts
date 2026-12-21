@@ -797,6 +797,36 @@ export const evolutionWaModule: Module = {
       return importHistory(n, days, ctx.body.create_contacts === true);
     });
 
+    // Fork Fôlego: "Importar contatos do WhatsApp" – um clique, sem arquivo. Só cria quem ainda não existe.
+    router.post('/api/settings/evolution/numbers/:id/contacts', 'location', async (ctx) => {
+      if (!folego(ctx.locationId)) throw notFound('Indisponível nesta subconta');
+      const loc = ctx.locationId;
+      const n = need(ctx, ctx.params.id);
+      const r = await evo<any>('POST', `/chat/findContacts/${n.instance}`, { where: {} }, 60_000);
+      const records: any[] = Array.isArray(r) ? r : (r?.contacts ?? []);
+      const touched: string[] = [];
+      let existing = 0;
+      db.tx(() => {
+        for (const x of records.slice(0, 20_000)) {
+          // Só pessoas com número visível: grupos, listas, status, membros de grupo e "@lid" ficam de fora.
+          const jid = String(x?.remoteJid ?? x?.id ?? '');
+          const digits = /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid)?.[1];
+          if (!digits || x?.isGroup || x?.type === 'group_member' || digits === n.phone.replace(/\D/g, '')) continue;
+          const phone = normalizePhone(`+${digits}`);
+          if (db.get('SELECT id FROM contacts WHERE location_id = ? AND phone = ?', loc, phone)) {
+            existing++;
+            continue;
+          }
+          const name = String(x?.pushName ?? x?.name ?? '').trim().slice(0, 120);
+          const c = upsertContact(app, loc, { phone, name: /^[+\d\s()-]*$/.test(name) ? undefined : name }, { source: 'WhatsApp', tags: ['whatsapp', 'importado do WhatsApp'], quiet: true }).contact;
+          db.run('INSERT OR IGNORE INTO evo_contacts (location_id, contact_id, number_id, updated_at) VALUES (?, ?, ?, ?)', loc, c.id, n.id, now());
+          touched.push(c.id);
+        }
+      });
+      app.services.consent?.importBatch?.(loc, touched, { mode: 'legacy', note: '', label: 'Contatos do WhatsApp', actor: ctx.user?.id });
+      return { found: records.length, created: touched.length, existing };
+    });
+
     // --- configurações (Configurações → Canais) --------------------------------------------
     const need = (ctx: Ctx, nid: string) => {
       const n = numberOf(ctx.locationId, nid);
