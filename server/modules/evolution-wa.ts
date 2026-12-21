@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { messagePage } from '../core/page.js'; // Fork
 import { join } from 'node:path';
 import type { Module } from '../core/app.js';
 import { parseJson } from '../core/db.js';
-import { HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
+import { html, HttpError, bad, notFound, str, type Ctx } from '../core/http.js';
 import { id, normalizePhone, now, token } from '../core/util.js';
 import { getContact, logActivity, upsertContact, type Contact } from '../services/contacts.js';
 import { evolutionAd } from './folego-ad-source.js';
@@ -411,12 +412,20 @@ export const evolutionWaModule: Module = {
       db.run('DELETE FROM evo_library WHERE id = ?', r.id);
       return { ok: true };
     });
-    const serve = (row: { file: string; mime: string; name: string }) => ({
+    const serveInline = (row: { file: string; mime: string; name: string }) => ({
       __raw: true as const,
       status: 200,
       headers: { 'content-type': MEDIA_MIME.test(row.mime) ? row.mime : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600', 'content-disposition': `inline; filename="${row.name.replace(/[^\w.-]+/g, '_') || 'arquivo'}"` },
       body: readStored(row.file),
     });
+    // Fork: planilha, documento e zip saem como download de verdade (o `sandbox` faz o navegador bloquear).
+    const serve = (row: { file: string; mime: string; name: string }, loc?: string) => {
+      const out = serveInline(row);
+      if (!loc || !folego(loc) || /^(image|audio|video)\/|^application\/pdf$/.test(row.mime)) return out;
+      const name = row.name || `arquivo${EXT[row.mime] ?? ''}`;
+      const { 'content-security-policy': _csp, ...headers } = out.headers;
+      return { ...out, headers: { ...headers, 'content-security-policy': "default-src 'none'", 'content-disposition': `attachment; filename="${name.replace(/[^\w.-]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` } };
+    };
     router.get('/api/settings/evolution/library/:id/file', 'location', (ctx) => {
       const r = db.get('SELECT * FROM evo_library WHERE location_id = ? AND id = ?', ctx.locationId, ctx.params.id);
       if (!r) throw notFound('Mídia não encontrada');
@@ -431,8 +440,10 @@ export const evolutionWaModule: Module = {
         await fetchOnOpen(ctx.locationId, ctx.params.id);
         r = stored();
       }
+      if (!r && folego(ctx.locationId) && String(ctx.req.headers.accept ?? '').includes('text/html'))
+        return html(messagePage('Arquivo indisponível', 'Este arquivo não chegou a ser salvo no CRM. Abra a conversa no celular para vê-lo.'), 404);
       if (!r) throw notFound('Mídia não encontrada');
-      return serve(r as any);
+      return serve(r as any, ctx.locationId);
     });
 
     // --- envio agora ou agendado, a partir do compositor ------------------------------------
@@ -545,7 +556,14 @@ export const evolutionWaModule: Module = {
     const fetchInboundMedia = async (n: EvoNumber, keyId: string, messageId: string, loc: string, media: { kind: MediaKind; mime: string; name: string }) => {
       try {
         const raw = db.get<{ raw: string }>('SELECT raw FROM evo_raw WHERE location_id = ? AND message_id = ?', loc, messageId);
-        const r = await evo<any>('POST', `/chat/getBase64FromMediaMessage/${n.instance}`, { message: raw ? JSON.parse(raw.raw) : { key: { id: keyId } }, convertToMp4: false }, 60_000);
+        // Fork: conversa antiga sem a mensagem guardada aqui – tenta achá-la inteira na Evolution (histórico).
+        let full: any = raw ? JSON.parse(raw.raw) : null;
+        if (!full && folego(loc)) {
+          const found = await evo<any>('POST', `/chat/findMessages/${n.instance}`, { where: { key: { id: keyId } } }, 30_000).catch(() => null);
+          const rec = (found?.messages?.records ?? found ?? [])[0];
+          if (rec?.key?.id === keyId && rec.message) full = { key: rec.key, message: rec.message };
+        }
+        const r = await evo<any>('POST', `/chat/getBase64FromMediaMessage/${n.instance}`, { message: full ?? { key: { id: keyId } }, convertToMp4: false }, 60_000);
         const b64 = String(r?.base64 ?? '').replace(/^data:[^,]*,/, '');
         const buf = Buffer.from(b64, 'base64');
         if (!buf.length || buf.length > MEDIA_MAX) return;

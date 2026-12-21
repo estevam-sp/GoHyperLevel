@@ -154,3 +154,18 @@ describe('mídia recebida', () => {
     expect(t.app.db.get('SELECT 1 AS ok FROM evo_media WHERE message_id = ?', row('M9').id)).toBeDefined();
   });
 });
+
+describe('download de arquivos', () => {
+  it('planilha baixa como anexo, e arquivo perdido mostra aviso em português', async () => {
+    flag('all');
+    await hook('messages.upsert', msg('PLAN1', { message: { documentMessage: { mimetype: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileName: 'orçamento.xlsx' } } }));
+    await new Promise((r) => setTimeout(r, 200));
+    const id = row('PLAN1').id;
+    t.app.db.run(`UPDATE evo_media SET mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name = 'orçamento.xlsx' WHERE message_id = ?`, id);
+    const r = await t.api.get(`/api/messages/evo-media/${id}`);
+    expect(r.headers.get('content-disposition')).toContain('attachment');
+    expect(r.headers.get('content-security-policy')).not.toContain('sandbox');
+    const lost = await t.api.get('/api/messages/evo-media/nao-existe', { accept: 'text/html' });
+    expect(String(lost.data)).toContain('Arquivo indisponível');
+  });
+});

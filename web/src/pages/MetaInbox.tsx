@@ -99,7 +99,7 @@ function MessageFile({ m }: { m: any }) {
       </>
     );
   return (
-    <a className="media-link" href={src} target="_blank" rel="noreferrer">
+    <a className="media-link" href={src} target="_blank" rel="noreferrer" download={folego && a.evo ? a.filename || '' : undefined}>
       <Icon name="file" size={14} /> {a.filename || (folego ? 'Abrir arquivo' : 'Datei öffnen')}
     </a>
   );
