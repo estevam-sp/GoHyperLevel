@@ -748,7 +748,7 @@ export const metaChannelsModule: Module = {
     // Fork: usado por folego-meta-pick.ts para gravar a página escolhida na lista.
     app.services.metaSavePage = (loc: string, v: { page_id: string; page_name: string; page_token: string; ig_account_id: string; ig_username: string; app_secret?: string }) => {
       const a = ensureAccount(loc);
-      const cur = pagesOf(loc).find((p) => p.page_id === v.page_id) ?? pagesOf(loc)[0];
+      const cur = pagesOf(loc).find((p) => p.page_id === v.page_id); // Fork: página nova entra na lista, não troca a primeira
       const patch = pagePatch(loc, { page_id: v.page_id, ig_account_id: v.ig_account_id, page_token: v.page_token }, cur);
       writePage(loc, { ...patch, page_name: v.page_name.slice(0, 120), ig_username: v.ig_username.slice(0, 60) }, cur);
       const secret = !a.app_secret && v.app_secret ? sealSecret(app, v.app_secret) : a.app_secret;

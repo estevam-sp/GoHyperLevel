@@ -4,6 +4,8 @@ import { api } from '../api';
 import { useT } from '../i18n';
 import { Badge, Field, Input, Modal, act, confirmAsk, useLoad } from '../ui';
 import { ChannelIcon } from './MetaInbox';
+import { FolegoMetaPicker } from './FolegoMetaPicker'; // Fork Fôlego
+import { useFolego } from './FolegoAgenda'; // Fork Fôlego
 
 /**
  * Einstellungen → Kanäle: every connected Facebook page with its Instagram account (modules/meta-channels.ts, table meta_pages).
@@ -16,6 +18,7 @@ export function MetaPagesCard() {
   const t = useT('metapages');
   const list = useLoad(() => api.get<any[]>('/api/settings/meta/pages').catch(() => null), []);
   const [edit, setEdit] = useState<null | { id?: string; f: typeof EMPTY }>(null);
+  const folego = useFolego(); // Fork: na Fôlego conecta-se entrando com a Meta e escolhendo a página
   if (!list.data) return null;
   const save = async () => {
     if (!edit) return;
@@ -30,10 +33,11 @@ export function MetaPagesCard() {
         <h2 style={{ margin: 0 }}>
           <ChannelIcon channel="messenger" size={18} /> {t('Seiten und Instagram-Konten')}
         </h2>
-        <button className="btn small" onClick={() => setEdit({ f: EMPTY })}>
-          + {t('Weitere Seite')}
+        <button className={folego ? 'btn small secondary' : 'btn small'} onClick={() => setEdit({ f: EMPTY })}>
+          {folego ? 'Preencher manualmente' /* i18n-ignore */ : `+ ${t('Weitere Seite')}`}
         </button>
       </div>
+      {folego && <FolegoMetaPicker onSaved={list.reload} />}
       <p className="muted small">{t('Mehrere Facebook-Seiten und Instagram-Konten in einem Sub-Account: Nachrichten werden über die Seiten-ID zugeordnet, der Posteingang zeigt die Seite an, Antworten gehen mit dem Token dieser Seite raus. „Verbindung testen“ oben liest die Namen.')}</p>
       {list.data.length ? (
         <table className="t">
