@@ -9,9 +9,10 @@ import { Field, Input, act, useLoad } from '../ui';
  */
 
 type S = { cadence_on: boolean; notify_phone: string; pixel_id: string; email_on: boolean; sdr_on: boolean; meeting_on: boolean; group_on: boolean; calendar_id: string; atendente: string; instructions: string; texts: Record<string, string>; media: Record<string, string>; limit_on: boolean; daily_limit: number; start_hour: number; end_hour: number; weekdays: string[]; auto_number_id: string };
-type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string; calendars: { id: string; name: string }[]; is_folego: boolean; meet_ready: boolean; defaults: { atendente: string; instructions: string; texts: Record<string, string> }; steps: { key: string; day: number; at: string; after: number; media: string }[] };
+type Info = { available: boolean; settings: S; numbers: { id: string; label: string; phone: string; status: string }[]; library: { id: string; label: string; name: string }[]; quiz_url: string; calendars: { id: string; name: string }[]; is_folego: boolean; email_ready: boolean; meet_ready: boolean; defaults: { atendente: string; instructions: string; texts: Record<string, string> }; steps: { key: string; day: number; at: string; after: number; media: string }[] };
 const MEDIA: [string, string][] = [['mariana', 'Vídeo 1 (depoimento)'], ['suprindo', 'Vídeo 2 (cliente)'], ['print', 'Imagem de resultado'], ['audio1', 'Áudio 1'], ['audio2', 'Áudio 2'], ['noshow', 'Áudio para quem faltou']];
 const MAIN: [string, string][] = [['confirmation', 'Assim que o lead entra'], ['opening', 'Primeira pergunta da IA (classe C)'], ['booked', 'Quando marca a reunião'], ['robot', 'Quando perguntam se é robô']];
+const EMAILS: [string, string][] = [['email_d4', 'Dia 4 (antes da mensagem “mandei no seu e-mail”)'], ['email_invite', 'Convite da reunião'], ['email_moved', 'Reunião remarcada'], ['email_nutri1', 'Nutrição 1 (7 dias depois de “Sem resposta”)'], ['email_nutri2', 'Nutrição 2 (30 dias depois)'], ['email_nutri3', 'Nutrição 3 (30 dias depois)']];
 const MEETING: [string, string][] = [['invite', 'Convite (logo depois de marcar)'], ['groupmsg', 'Aviso do grupo de WhatsApp'], ['moved', 'Quando você remarca'], ['eve', 'Véspera, 17h (pede confirmação)'], ['morning', 'Manhã da reunião, 8h'], ['h1', '1 hora antes'], ['g10', '10 min antes, dentro do grupo'], ['group_name', 'Nome do grupo'], ['group_welcome', 'Primeira mensagem do grupo'], ['noshow1', 'Faltou: 10 min depois'], ['noshow2', 'Faltou: 3 horas depois (com 2 horários)'], ['noshow3', 'Faltou: dia seguinte (legenda do áudio)']];
 const whenLabel = (s: Info['steps'][number]) => `Dia ${s.day} · ${s.at || (s.after ? `${s.after} min depois` : 'na entrada')}${s.media ? ` · legenda de ${MEDIA.find(([k]) => k === s.media)?.[1]}` : ''}`;
 const DAYS: [string, string][] = [['mon', 'Seg'], ['tue', 'Ter'], ['wed', 'Qua'], ['thu', 'Qui'], ['fri', 'Sex'], ['sat', 'Sáb'], ['sun', 'Dom']];
@@ -29,6 +30,14 @@ export function FolegoFunilCard() {
     <Field key={key} label={label}>
       <textarea rows={2} style={{ width: '100%' }} value={s.texts[key] ?? d.texts[key] ?? ''} onChange={(e) => set({ texts: { ...s.texts, [key]: e.target.value } })} />
     </Field>
+  );
+  const mailBox = (key: string, label: string) => (
+    <div key={key} style={{ margin: '8px 0' }}>
+      <Field label={`${label}: assunto`}>
+        <input style={{ width: '100%' }} value={s.texts[`${key}_subject`] ?? d.texts[`${key}_subject`] ?? ''} onChange={(e) => set({ texts: { ...s.texts, [`${key}_subject`]: e.target.value } })} />
+      </Field>
+      {textBox(key, `${label}: texto`)}
+    </div>
   );
   const save = async () => {
     const r = await act(() => api.put<{ settings: S }>('/api/folego-funil/settings', s), 'Salvo');
@@ -131,6 +140,9 @@ export function FolegoFunilCard() {
             <h4 style={{ margin: '12px 0 4px' }}>Depois de marcar a reunião</h4>
             <p className="muted small">Também: <code>{'{hora}'}</code>, <code>{'{link}'}</code>, <code>{'{grupo}'}</code> e <code>{'{opcoes}'}</code>. Linha com link, grupo ou opções que não existem some sozinha.</p>
             {MEETING.map(([k, label]) => textBox(k, label))}
+            <h4 style={{ margin: '12px 0 4px' }}>E-mails</h4>
+            <p className="muted small">Em branco, o e-mail não sai. Linha com <code>{'{link}'}</code> sem link some sozinha. O rodapé com o descadastro é automático.</p>
+            {EMAILS.map(([k, label]) => mailBox(k, label))}
             <h4 style={{ margin: '12px 0 4px' }}>Cadência</h4>
             {info.data.steps.map((st) => textBox(st.key, whenLabel(st)))}
             <button type="button" className="btn" onClick={() => set({ texts: {}, atendente: '', instructions: '' })}>Restaurar textos padrão</button>
@@ -150,8 +162,9 @@ export function FolegoFunilCard() {
           )}
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
             <input type="checkbox" checked={s.email_on} onChange={(e) => set({ email_on: e.target.checked })} />
-            O e-mail já sai de verdade (libera a mensagem “mandei no seu e-mail”)
+            E-mail ligado (convite da reunião, e-mail do dia 4 e nutrição de quem não respondeu)
           </label>
+          {s.email_on && !info.data.email_ready && <p className="muted small">⚠️ Nenhum provedor de e-mail ativo nesta subconta (Configurações → E-mail & SMS). Enquanto isso, nada é enviado.</p>}
         </>
       )}
       <button className="btn primary" onClick={save}>Salvar</button>

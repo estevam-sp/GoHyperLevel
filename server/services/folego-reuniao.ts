@@ -26,6 +26,7 @@ export interface Helpers {
   atendente(loc: string): string;
   move(loc: string, oppId: string | null, stage: string): void;
   oppOf(loc: string, contactId: string): any;
+  email(loc: string, contactId: string, key: string, extra: Record<string, string>): Promise<boolean>;
 }
 
 const H = 3_600_000;
@@ -156,6 +157,7 @@ export function registerReuniao(app: App, h: Helpers) {
         const link = moved ? '' : await ensureGroup(loc, contact, appt, tz);
         await h.send(loc, contact, render(loc, moved ? 'moved' : 'invite', contact, appt, tz));
         if (link) await h.send(loc, contact, render(loc, 'groupmsg', contact, appt, tz, { grupo: link }));
+        await h.email(loc, contact.id, moved ? 'email_moved' : 'email_invite', { quando: dataBr(appt.start_at, tz), link: appt.meeting_url || '' }).catch(() => {});
         if (!moved) await h.notify(loc, `📅 Convite enviado para ${h.who(contact)} – ${dataBr(appt.start_at, tz)}${appt.meeting_url ? `\n${appt.meeting_url}` : ''}`);
       });
       const ymd = ymdInTz(start, tz);

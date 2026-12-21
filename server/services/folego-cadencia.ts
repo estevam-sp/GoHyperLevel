@@ -131,9 +131,39 @@ export const MEETING_TEXTS: Record<string, string> = {
   noshow3: '{nome}, vou deixar esse áudio, é rápido. Se ainda fizer sentido, é só me chamar que a gente remarca.',
 };
 
+const SIGNATURE = '{atendente}\n{minha_empresa}';
+
+/** Neutros: servem para qualquer subconta (só trocam as variáveis). */
+export const EMAIL_TEXTS: Record<string, string> = {
+  email_invite_subject: 'Nossa conversa: {quando}',
+  email_invite: `{nome}, nossa conversa está marcada para {quando}.\n\nA sala: {link}\n\nQuem decide sobre esse assunto na {empresa} precisa estar junto, combinado? Qualquer imprevisto, responda este e-mail.\n\n${SIGNATURE}`,
+  email_moved_subject: 'Nova data da nossa conversa: {quando}',
+  email_moved: `{nome}, remarquei a nossa conversa para {quando}.\n\nA sala continua esta: {link}\n\n${SIGNATURE}`,
+};
+
+/** Só a Fôlego: falam do que a Fôlego faz. Nas outras subcontas ficam em branco até a empresa escrever o seu. */
+export const EMAIL_FOLEGO: Record<string, string> = {
+  email_d4_subject: 'Uma ideia para a {empresa}',
+  email_d4: `{nome}, tudo bem?\n\nTe chamei pelo WhatsApp e deixo aqui também, caso seja mais cômodo: a Fôlego ajuda empresas como a {empresa} a receber orçamentos todo mês sem depender só de indicação.\n\nSe fizer sentido conversar uns 20 minutos, é só responder este e-mail.\n\n${SIGNATURE}`,
+  email_nutri1_subject: '{nome}, uma pergunta rápida',
+  email_nutri1: `{nome}, passando só para saber: ainda faz sentido para a {empresa} ter mais orçamentos chegando todo mês?\n\nSe o momento não era esse, sem problema. Responda com “depois” que eu volto a falar com você em outra hora.\n\n${SIGNATURE}`,
+  email_nutri2_subject: '{nome}, como estão os orçamentos?',
+  email_nutri2: `Faz um tempo que a gente não conversa, {nome}. Hoje a maior parte dos orçamentos da {empresa} vem de indicação ou da internet?\n\nSe quiser trocar uma ideia de 20 minutos, é só responder.\n\n${SIGNATURE}`,
+  email_nutri3_subject: 'Última mensagem por aqui',
+  email_nutri3: `{nome}, vou parar de escrever por e-mail para não lotar sua caixa. Se mais para frente fizer sentido, é só me chamar.\n\nSucesso com a {empresa}.\n\n${SIGNATURE}`,
+};
+
+export const EMAIL_BLANK: Record<string, string> = Object.fromEntries(Object.keys(EMAIL_FOLEGO).map((k) => [k, '']));
+export const EMAIL_KEYS = [...Object.keys(EMAIL_TEXTS), ...Object.keys(EMAIL_FOLEGO)];
+/** Dias depois de entrar em "Sem resposta" em que cada e-mail de nutrição sai. */
+export const NUTRI_DAYS = [7, 37, 67];
+
+
 /** Os textos aprovados da Fôlego: padrão só de quem é a Fôlego (citam nomes e casos reais). */
 const FOLEGO: Record<string, string> = {
   ...MEETING_TEXTS,
+  ...EMAIL_TEXTS,
+  ...EMAIL_FOLEGO,
   confirmation: CONFIRMATION,
   opening: AI_OPENING,
   booked: 'Fechado! Ficou marcada nossa conversa para {quando}. Qualquer imprevisto me avisa por aqui.',
@@ -144,6 +174,8 @@ const FOLEGO: Record<string, string> = {
 /** Padrão das demais subcontas: neutro, sem nome de pessoa, nicho ou caso de outro. */
 const GENERIC: Record<string, string> = {
   ...MEETING_TEXTS,
+  ...EMAIL_TEXTS,
+  ...EMAIL_BLANK,
   ...Object.fromEntries(MESSAGE_STEPS.map((s) => [stepKey(s), ''])),
   confirmation: 'Olá, {nome}! Aqui é da {minha_empresa}. Recebi o seu cadastro, deu tudo certo!',
   opening: 'Me conta uma coisa, {nome}: o que você está procurando resolver agora?',

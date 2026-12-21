@@ -10,6 +10,7 @@ import { id, now } from '../core/util.js';
 import { getContact, logActivity, upsertContact } from '../services/contacts.js';
 import { createOpportunity, getPipeline, updateOpportunity } from '../services/opportunities.js';
 import { CORTE, FAIXAS, GHOST_DAYS, PIPELINE_NAME, STAGES, START_TAG, STEPS, STOP_STAGES, TEXT_KEYS, classify, defaultAtendente, defaultInstructions, defaultTexts, isFolego, stepKey, MESSAGE_STEPS, dueAt, fillText, type Cargo, type Equipe, type MediaKey, type Step } from '../services/folego-cadencia.js';
+import { registerEmail } from '../services/folego-email.js';
 import { registerReuniao } from '../services/folego-reuniao.js';
 import { bookableCalendars } from '../services/ai-booking.js';
 import { dataBr, sdrFor } from '../services/folego-sdr.js';
@@ -110,6 +111,13 @@ export const folegoFunilModule: Module = {
   name: 'folego-funil',
   migrations: [
     [
+      '004-nutricao',
+      `CREATE TABLE funil_nurture (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, contact_id TEXT NOT NULL,
+        step INTEGER NOT NULL DEFAULT 0, next_at TEXT, status TEXT NOT NULL DEFAULT 'active', reason TEXT NOT NULL DEFAULT '', UNIQUE (location_id, contact_id));
+      CREATE INDEX funil_nurture_due ON funil_nurture(status, next_at);`,
+    ],
+    [
       '003-reuniao',
       `CREATE TABLE funil_meetings (
         appointment_id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, contact_id TEXT NOT NULL,
@@ -176,6 +184,9 @@ export const folegoFunilModule: Module = {
 
     // --- cadência ---------------------------------------------------------------------------
     const cadenceOn = (loc: string) => flagOn(loc) && read(loc).cadence_on;
+    /** E-mail de verdade: ligado na tela E com um provedor que realmente envia (não só “log”). */
+    const emailReady = (loc: string) => !['', 'log'].includes(String(app.location(loc)?.settings.email?.provider ?? ''));
+    const emailOn = (loc: string) => cadenceOn(loc) && read(loc).email_on && emailReady(loc);
 
     const sdrOn = (loc: string) => cadenceOn(loc) && read(loc).sdr_on;
     const nameOf = (loc: string) => app.location(loc)?.name ?? '';
@@ -251,7 +262,7 @@ export const folegoFunilModule: Module = {
       const aiFirst = sdrOn(loc) && !!getContact(app, loc, contactId)?.tags?.includes('classe-C');
       for (let i = from; i < STEPS.length; i++) {
         if (aiFirst && (STEPS[i].call || STEPS[i].afterCall)) continue;
-        if (STEPS[i].emailOnly && !read(loc).email_on) continue;
+        if (STEPS[i].emailOnly && !(emailOn(loc) && getContact(app, loc, contactId)?.email)) continue;
         // Mensagem apagada na tela (e sem mídia) não existe.
         if (!STEPS[i].call && !STEPS[i].media && !textOf(loc, stepKey(STEPS[i]))) continue;
         const due = dueAt(STEPS[i], start, tzOf(loc));
@@ -294,7 +305,13 @@ export const folegoFunilModule: Module = {
     const runStep = async (loc: string, contact: any, step: Step, oppId: string) => {
       move(loc, oppId, step.stage);
       if (step.call) await notify(loc, `📞 Ligar agora: ${who(contact)} (dia ${step.day})`);
-      else if (step.media) await sendMedia(loc, contact, step.media, message(loc, stepKey(step), contact));
+      else if (step.emailOnly) {
+        // A mensagem diz “mandei no seu e-mail”: só vai se o e-mail realmente saiu.
+        if (await app.services.funilEmail(loc, contact.id, 'email_d4')) {
+          const text = message(loc, stepKey(step), contact);
+          if (text) await sendText(loc, contact, text);
+        }
+      } else if (step.media) await sendMedia(loc, contact, step.media, message(loc, stepKey(step), contact));
       else {
         const text = message(loc, stepKey(step), contact);
         if (text) await sendText(loc, contact, text);
@@ -360,6 +377,14 @@ export const folegoFunilModule: Module = {
       }
     };
     app.services.funilTick = tick;
+    app.services.funilStageName = stageName;
+    registerEmail(app, {
+      on: emailOn,
+      text: textOf,
+      vars: (loc) => ({ atendente: atendenteOf(loc), minha_empresa: nameOf(loc) }),
+      notify,
+      who,
+    });
     const meetingOn = (loc: string) => cadenceOn(loc) && read(loc).meeting_on;
     registerReuniao(app, {
       on: meetingOn,
@@ -377,6 +402,7 @@ export const folegoFunilModule: Module = {
       company: nameOf,
       atendente: atendenteOf,
       move,
+      email: (loc, contactId, key, extra) => app.services.funilEmail(loc, contactId, key, extra),
       oppOf: (loc, contactId) => db.get(`SELECT * FROM opportunities WHERE location_id = ? AND contact_id = ? AND pipeline_id = ? ORDER BY created_at DESC`, loc, contactId, pipeline(loc).id),
     });
     app.onTick(() => app.services.funilReuniaoTick());
@@ -416,6 +442,7 @@ export const folegoFunilModule: Module = {
         if (c) notify(e.locationId, `📌 ${who(c)} está em Reunião agendada, mas não há horário na Agenda. Marque lá para eu mandar convite e lembretes.`);
       }
       stop(e.locationId, opp.contact_id, `Card movido para ${name}`);
+      if (name === 'Sem resposta') app.services.funilNutriStart?.(e.locationId, opp.contact_id);
       if (['Reunião realizada', 'Proposta', 'Negociação', 'Ganho', 'Perdido'].includes(name)) app.services.waAiOff?.(e.locationId, opp.contact_id, `Card movido para ${name}`);
     });
     app.events.on('appointment.booked', (e) => {
@@ -493,6 +520,7 @@ export const folegoFunilModule: Module = {
       settings: read(ctx.locationId),
       numbers: db.all('SELECT id, label, phone, status FROM evo_numbers WHERE location_id = ? ORDER BY created_at', ctx.locationId),
       library: db.all('SELECT id, label, name FROM evo_library WHERE location_id = ? ORDER BY created_at DESC', ctx.locationId),
+      email_ready: emailReady(ctx.locationId),
       meet_ready: !!db.get(`SELECT 1 FROM oauth_connections WHERE purpose = 'calendar' AND provider = 'google' AND status = 'ok'`),
       calendars: bookableCalendars(app, ctx.locationId).map((c) => ({ id: c.id, name: c.name })),
       // A página do quiz é da Fôlego (nichos e marca): só aparece para ela.
