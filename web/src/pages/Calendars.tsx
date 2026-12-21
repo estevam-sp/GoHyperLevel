@@ -372,8 +372,8 @@ function BookModal({ calendars, onClose, onSaved }: { calendars: any[]; onClose:
   return (
     <Modal title={t('Termin eintragen')} onClose={onClose} footer={<button className="btn" onClick={save}>{t('Speichern')}</button>}>
       {folego && !f.blocked && (
-        <Field label="Título">
-          <Input value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex.: Diagnóstico Fôlego" />
+        <Field label="Título" /* i18n-ignore */>
+          <Input value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex.: Diagnóstico Fôlego" /* i18n-ignore */ />
         </Field>
       )}
       <Field label={t('Kalender')}>
