@@ -3,6 +3,7 @@ import { api, money } from '../api';
 import { Badge, Check, CodeBox, Field, Input, Link, Select, Spinner, act, confirmAsk, toast, toastError, useLoad } from '../ui';
 import { useSession } from '../session';
 import { fromCents, toCents } from './AdsKit';
+import { ContaBusca } from './FolegoContaBusca'; // Fork
 
 /** Verbindungen: Meta and Google Ads per login, choice of the ad account, the daily budget limit, and the agency's apps. */
 
@@ -133,12 +134,17 @@ function MetaSelect({ c, onDone }: { c: any; onDone: () => void }) {
   if (opts.loading && !opts.data) return <Spinner />;
   if (opts.error) return <p style={{ color: 'var(--red)' }}>{opts.error}</p>;
   const d = opts.data;
+  const accounts = (d?.ad_accounts ?? []).map((a: any) => [a.id, `${a.name || a.id} (${a.currency}${a.status !== 'aktiv' ? `, ${a.status}` : ''})`] as [string, string]);
   return (
     <div className="ads-select">
       <div className="grid3">
-        <Field label="Werbekonto">
-          <Select value={acc} onChange={(v) => (setAcc(v), setPixel(''))} placeholder="– wählen –" options={(d?.ad_accounts ?? []).map((a: any) => [a.id, `${a.name || a.id} (${a.currency}${a.status !== 'aktiv' ? `, ${a.status}` : ''})`] as [string, string])} />
-        </Field>
+        {accounts.length > 8 ? (
+          <ContaBusca label="Conta de anúncios" value={acc} onChange={(v) => (setAcc(v), setPixel(''))} options={accounts} />
+        ) : (
+          <Field label="Werbekonto">
+            <Select value={acc} onChange={(v) => (setAcc(v), setPixel(''))} placeholder="– wählen –" options={accounts} />
+          </Field>
+        )}
         <Field label="Facebook-Seite" hint="Anzeigen erscheinen im Namen dieser Seite; für Lead-Anzeigen nötig">
           <Select value={page} onChange={setPage} placeholder="– keine –" options={(d?.pages ?? []).map((p: any) => [p.id, p.name] as [string, string])} />
         </Field>

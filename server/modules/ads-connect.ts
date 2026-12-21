@@ -30,6 +30,7 @@ import {
 } from '../services/ads-store.js';
 import { STATE_TTL_MS, authorizeUrl, exchangeCode, idTokenClaims, pkcePair, revokeToken, signState, verifyState, type Purpose, type StatePayload } from '../services/oauth.js';
 import { canConnectChannels, clientConfig } from './oauth-connect.js';
+import { withAllAccounts } from './folego-meta-accounts.js'; // Fork
 
 /**
  * Connections of the ads manager: per sub-account Meta (Facebook Login → long-lived token, ad account, Page, pixel)
@@ -273,6 +274,7 @@ export const adsConnectModule: Module = {
       const granted = await grantedScopes(api).catch(() => [] as string[]);
       if (!granted.includes('ads_management') && !granted.includes('ads_read')) throw new Error('Bitte beim Verbinden die Rechte für Anzeigen erlauben (ads_management und ads_read)');
       const found = await discover(api);
+      found.ad_accounts = await withAllAccounts(app, locationId, t.access_token, found.ad_accounts); // Fork
       const cur = loadConnection(app, locationId, 'meta');
       const same = cur?.config.fb_user_id && cur.config.fb_user_id === found.user.id;
       const config: Record<string, any> = {
@@ -338,6 +340,7 @@ export const adsConnectModule: Module = {
       if (platform === 'meta') {
         const { c, api } = metaApiFor(ctx.locationId);
         const found = await relay(() => discover(api));
+        found.ad_accounts = await withAllAccounts(app, ctx.locationId, c.token, found.ad_accounts); // Fork
         const accountId = String(ctx.query.get('ad_account_id') || c.adAccountId || '').replace(/^act_/, '');
         const px = accountId && found.ad_accounts.some((a) => a.id === accountId) ? await pixels(api, accountId).catch(() => []) : [];
         return { ad_accounts: found.ad_accounts, pages: found.pages.map((p) => ({ id: p.id, name: p.name })), pixels: px };
@@ -357,6 +360,7 @@ export const adsConnectModule: Module = {
       if (platform === 'meta') {
         const { c, api } = metaApiFor(ctx.locationId);
         const found = await relay(() => discover(api));
+        found.ad_accounts = await withAllAccounts(app, ctx.locationId, c.token, found.ad_accounts); // Fork
         const config: Record<string, any> = {};
         const secrets: Record<string, string | null> = {};
         let accountId = c.adAccountId;

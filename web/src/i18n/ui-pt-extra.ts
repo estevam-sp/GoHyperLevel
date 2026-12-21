@@ -1,5 +1,10 @@
 // Fork Fôlego: textos fixos que faltavam em ui-pt.ts (Conversas, equipe, IA, pontuação). Acrescente aqui.
 export const UI_PT_EXTRA: Record<string, string> = {
+  // Fork: conexão do Meta Ads.
+  "Token von Hand": "Token inserido à mão",
+  "und": "\u00a0e\u00a0",
+  "Werbekonto": "Conta de anúncios",
+  "Werbekonto:": "Conta de anúncios:",
   // Fork: editor de proposta.
   "Preis (": "Preço (",
   "Position": "Item",
