@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FolegoContactSearch, useFolego } from './FolegoAgenda';
+import { FolegoContactSearch, FolegoMeetOption, addMeet, useFolego } from './FolegoAgenda';
 import { ApiError, api, money } from '../api';
 import { Badge, Check, Field, Input, Link, Modal, Select, Spinner, Textarea, act, navigate, toast, toastError, useLoad } from '../ui';
 import { fmtDate, fmtTime, useT } from '../i18n';
@@ -266,6 +266,7 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
     return () => window.clearTimeout(id);
   }, [JSON.stringify(rule), f.calendar_id, f.day, f.from, f.to, f.blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [meet, setMeet] = useState(false);
   const save = async (force = false) => {
     if (!valid) return toastError(new Error(t('Bitte Beginn und Ende angeben')));
     const who = f.blocked ? {} : contact ? { contact_id: contact.id } : fresh.email || fresh.phone ? { contact: fresh } : null;
@@ -287,7 +288,7 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
         });
         toast(t('Serie angelegt'));
       } else {
-        await api.post('/api/calendar-view/book', {
+        const booked = await api.post<{ id: string }>('/api/calendar-view/book', {
           calendar_id: f.calendar_id,
           start: startIso(),
           end: endIso(),
@@ -298,6 +299,7 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
           ...who,
         });
         toast(f.blocked ? t('Zeit blockiert') : t('Termin eingetragen'));
+        if (folego && meet && !f.blocked) await addMeet(booked.id);
       }
       onDone();
     } catch (e) {
@@ -406,6 +408,7 @@ export function BookDialog({ slot, calendars, tz, onClose, onDone }: { slot: Slo
           </MoreFields>
         </>
       )}
+      {folego && !f.blocked && repeat.freq === 'none' && <FolegoMeetOption checked={meet} onChange={setMeet} />}
       {/* Einfach-Modus: note and repetition behind "Weitere Felder" */}
       <MoreFields id="book-more" values={[f.notes, repeat.freq === 'none' ? '' : repeat.freq]}>
       {!f.blocked && (

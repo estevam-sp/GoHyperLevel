@@ -18,6 +18,7 @@ import { registerEmail } from '../services/folego-email.js';
 import { registerReuniao } from '../services/folego-reuniao.js';
 import { bookableCalendars } from '../services/ai-booking.js';
 import { ROBOT, cleanSdr, dataBr, defaultSdr, sdrFor, splitBook, suggestProofs, type SdrConfig } from '../services/folego-sdr.js';
+import { createVideo, moveVideo, removeVideo } from '../services/teamcal-video.js';
 import { quizPage } from '../services/folego-quiz.js';
 
 const TEAM_STEP = 'folego_team_notify';
@@ -338,6 +339,35 @@ export const folegoFunilModule: Module = {
     const only = (loc: string) => {
       if (!flagOn(loc)) throw new HttpError(404, 'Indisponível nesta subconta');
     };
+    // Reunião online: cria o evento com Google Meet na agenda Google de quem está marcando.
+    router.get('/api/folego-funil/google', 'location', (ctx) => {
+      only(ctx.locationId);
+      return { connected: !!db.get(`SELECT 1 FROM oauth_connections WHERE purpose = 'calendar' AND provider = 'google' AND user_id = ? AND status = 'ok'`, ctx.user?.id ?? '') };
+    });
+    router.post('/api/folego-funil/meet/:id', 'location', async (ctx) => {
+      only(ctx.locationId);
+      const appt = db.get('SELECT * FROM appointments WHERE id = ? AND location_id = ?', ctx.params.id, ctx.locationId);
+      if (!appt) throw new HttpError(404, 'Reunião não encontrada');
+      if (appt.meeting_url) return { url: appt.meeting_url };
+      const cal = db.get('SELECT * FROM calendars WHERE id = ?', appt.calendar_id);
+      if (!cal) throw bad('Agenda não encontrada');
+      const who = appt.contact_id ? getContact(app, ctx.locationId, appt.contact_id) : null;
+      const description = [who?.name, who?.company, who?.phone, appt.notes].filter(Boolean).join('\n');
+      const r = await createVideo(app, 'meet', appt, { ...cal, settings: JSON.parse(cal.settings || '{}') } as any, [ctx.user?.id ?? ''], description);
+      if ('error' in r) throw bad(r.error.includes('Google-Kalender verbunden') ? 'Conecte sua Google Agenda em Configurações → Minha conta para gerar o link do Meet.' : r.error);
+      const url = 'url' in r ? r.url : '';
+      db.update('appointments', appt.id, { meeting_url: url, video_ref: JSON.stringify(r.ref ?? null) });
+      return { url };
+    });
+    const hasRoom = (e: any) => (flagOn(e.locationId) && e.appointment?.id ? db.get('SELECT * FROM appointments WHERE id = ? AND video_ref IS NOT NULL', e.appointment.id) : null);
+    app.events.on('appointment.rescheduled', (e) => {
+      const a = hasRoom(e);
+      if (a) void moveVideo(app, a).catch((err) => console.error('[folego] meet', (err as Error).message));
+    });
+    app.events.on('appointment.status_changed', (e) => {
+      const a = (e as any).status === 'cancelled' ? hasRoom(e) : null;
+      if (a) void removeVideo(app, a).catch((err) => console.error('[folego] meet', (err as Error).message));
+    });
     router.get('/api/folego-funil/sdr', 'location', (ctx) => {
       only(ctx.locationId);
       return sdrOut(ctx.locationId);

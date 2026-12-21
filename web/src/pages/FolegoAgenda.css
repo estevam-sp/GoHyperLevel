@@ -21,3 +21,23 @@
 @media (max-width: 760px) {
   .fcontact { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tags em caixa de seleção e topo da janela do negócio. */
+.fa-tags { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.fa-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.fa-chips .tag { cursor: pointer; border: 0; font: inherit; font-size: 13px; }
+.fa-pick summary { cursor: pointer; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.fa-options { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+.fa-options label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
+.fa-options input { width: auto; }
+.fa-new { display: flex; gap: 6px; }
+.fa-deal { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+.fa-meet { margin: 4px 0 10px; }
+.fa-meet label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.fa-meet input { width: auto; }
+
+/* Agenda: quadrados sempre visíveis, grade que cabe na tela e barra de cima sem transparência. */
+.fcal .cv-col { background: color-mix(in srgb, var(--text) 4%, var(--panel)); border-left-color: color-mix(in srgb, var(--text) 18%, transparent); }
+.fcal .cv-cols::after { opacity: 1; background-image: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--text) 16%, transparent) 0 1px, transparent 1px var(--cv-hour)); }
+.fcal .cv-scroll { max-height: calc(100vh - 330px); max-height: calc(100dvh - 330px); }
+body:has(.fcal) .topbar { background: var(--panel); backdrop-filter: none; }

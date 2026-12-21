@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FolegoMeetings, useFolego } from './FolegoAgenda';
+import { FolegoActivity, FolegoTagPicker } from './FolegoLead';
 import { Icon, channelIcon } from '../icons';
 import { api, d, dt, euro, msgStatus, name } from '../api';
 import { ElsewhereHint } from './AgencyLists';
@@ -605,9 +606,13 @@ export function ContactDetail({ id }: { id: string }) {
             </>
           )}
           <hr />
-          <Field label={t('Tags')} tour="contact-tags">
-            <ContactTagInput value={c.tags} onChange={(v) => save({ tags: v })} suggestions={tags} />
-          </Field>
+          {folego ? (
+            <FolegoTagPicker value={c.tags} onChange={(v) => save({ tags: v })} />
+          ) : (
+            <Field label={t('Tags')} tour="contact-tags">
+              <ContactTagInput value={c.tags} onChange={(v) => save({ tags: v })} suggestions={tags} />
+            </Field>
+          )}
           <Check checked={!!c.dnd} onChange={(v) => save({ dnd: v })} label={t('Nicht stören (keine Kampagnen/Workflows)')} />
           <hr />
           <MoreFields id="contact-automation" label={t('Workflows & Sequenzen')}>
@@ -655,7 +660,8 @@ export function ContactDetail({ id }: { id: string }) {
               />
             </div>
             <div style={{ padding: '0 14px 14px' }}>
-              {tab === 'activity' && (
+              {tab === 'activity' && folego && <FolegoActivity items={c.activities} format={dt} />}
+              {tab === 'activity' && !folego && (
                 <ul className="timeline">
                   {c.activities.map((a: any) => (
                     <li key={a.id}>

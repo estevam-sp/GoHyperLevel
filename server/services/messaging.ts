@@ -55,7 +55,8 @@ export async function deliverEmail(loc: LocationRow, mail: OutMail): Promise<Del
     host: cfg.host,
     port: Number(cfg.port) || 587,
     secure: cfg.secure === true || cfg.secure === 'true' || Number(cfg.port) === 465,
-    auth: cfg.user ? { user: cfg.user, pass: cfg.pass } : undefined,
+    // Fork: no SMTP do Resend o usuário é sempre "resend" (a senha é a chave de API); o e-mail como usuário dá erro 535.
+    auth: cfg.user ? { user: String(cfg.host).trim().toLowerCase() === 'smtp.resend.com' ? 'resend' : cfg.user, pass: cfg.pass } : undefined,
   });
   const fromEmail = oneLine(cfg.fromEmail || cfg.user);
   const fromName = mail.fromName || cfg.fromName;

@@ -273,7 +273,7 @@ function Search({ pages = [] }: { pages?: [string, string][] }) {
   const deals: any[] = dealsOn ? (res?.opportunities ?? []) : [];
   return (
     <div className="search" data-tour="search">
-      <input name="busca-global" autoComplete="off" placeholder={contactsOn && dealsOn ? t('Suchen: Kontakte, Deals…') : contactsOn ? t('Suchen: Kontakte…') : t('Suchen: Deals…')} aria-label={t('Suchen')} value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setRes(undefined), 200)} />
+      <input type="search" name="busca-global" autoComplete="off" placeholder={contactsOn && dealsOn ? t('Suchen: Kontakte, Deals…') : contactsOn ? t('Suchen: Kontakte…') : t('Suchen: Deals…')} aria-label={t('Suchen')} value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setRes(undefined), 200)} />
       {(found.length > 0 || (res && contacts.length + deals.length > 0)) && (
         <div className="results">
           {found.map(([r, label]) => (

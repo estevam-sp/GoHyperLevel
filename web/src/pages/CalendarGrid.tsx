@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { fmtDate, fmtTime, useT } from '../i18n';
 import { clamp, hm, layout, snap, zoned, type Appt } from './calview-model';
+import { useFolego } from './FolegoAgenda';
 
 /**
  * The grids of the calendar view: a time grid (day, week, team – one column per day or per person), the month grid and the agenda
@@ -81,6 +82,8 @@ export function TimeGrid({
   openTask?: (id: string) => void;
 }) {
   const t = useT('calview');
+  // Fork: grade com linhas visíveis só na subconta da Fôlego.
+  const folego = useFolego();
   const body = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -139,7 +142,7 @@ export function TimeGrid({
   const hasAllDay = columns.some((c) => c.allDay.length);
   const cssCols = { gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` } as CSSProperties;
   return (
-    <div className="cv-time" data-tour="calview-grid">
+    <div className={folego ? 'cv-time fcal' : 'cv-time'} data-tour="calview-grid">
       <div className="cv-scroll" ref={scroller}>
         <div className="cv-sticky">
           <div className="cv-head">
