@@ -193,11 +193,12 @@ export function beginBooking(app: App, cal: CalendarRow, input: BookInput) {
       console.warn('[calendars] opportunity:', (e as Error).message);
     }
   }
-  const finish = () => {
+  // Fork: `invited` = o Google já mandou o convite, então a confirmação por e-mail não se repete.
+  const announce = (invited = false) => {
     // Read again: a team calendar may have added the video link since the row was written.
     const row = app.db.get('SELECT * FROM appointments WHERE id = ?', appt.id) ?? appt;
     const vars = { contact: contactVars(getContact(app, cal.location_id, contact.id)), ...apptVars(app, row, cal) };
-    if (cal.settings.confirmation_email) {
+    if (cal.settings.confirmation_email && !invited) {
       void sendToContact(app, cal.location_id, {
         contactId: contact.id,
         channel: 'email',
@@ -217,6 +218,12 @@ export function beginBooking(app: App, cal: CalendarRow, input: BookInput) {
     // meta: attribution passed through from the booking page (e.g. the A/B test visitor `ab`).
     app.events.emit(cal.location_id, 'appointment.booked', { contactId: contact.id, appointment: { ...row, ...(app.services.teamcalPayload?.(row) ?? {}) }, calendarId: cal.id, meta: input.meta ?? {} });
     return row;
+  };
+  const finish = () => {
+    const sala = app.services.folegoSala?.(appt, cal) as Promise<{ invited: boolean }> | null | undefined;
+    if (!sala) return announce();
+    void sala.then((r) => announce(r.invited)).catch((e) => console.error('[calendars] avisos:', (e as Error).message));
+    return app.db.get('SELECT * FROM appointments WHERE id = ?', appt.id) ?? appt;
   };
   return { appt, finish };
 }

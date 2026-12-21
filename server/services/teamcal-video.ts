@@ -76,9 +76,13 @@ async function meet(app: App, appt: any, cal: CalendarRow, hosts: string[], desc
   const base = `${GOOGLE}/calendars/${encodeURIComponent(calendarId)}/events`;
   const conference = { conferenceData: { createRequest: { requestId: appt.id, conferenceSolutionKey: { type: 'hangoutsMeet' } } } };
   const ref: VideoRef = { provider: 'meet', connection_id: conn.id, calendar_id: calendarId, event_id: eventId };
-  let r = await call(app, conn, `${base}?conferenceDataVersion=1&sendUpdates=none`, { method: 'POST', body: { ...toGoogleEvent(input), ...conference } }, [409]);
+  // Fork: o lead entra como convidado e o Google manda o convite (só com a função ligada).
+  const guest: string = app.services.folegoGuest?.(appt) ?? '';
+  const invite = guest ? { attendees: [{ email: guest }] } : {};
+  const send = guest ? 'all' : 'none';
+  let r = await call(app, conn, `${base}?conferenceDataVersion=1&sendUpdates=${send}`, { method: 'POST', body: { ...toGoogleEvent(input), ...conference, ...invite } }, [409]);
   // 409: the sync created the event first (same id) – add the room to it.
-  if (r.status === 409) r = await call(app, conn, `${base}/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=none`, { method: 'PATCH', body: conference });
+  if (r.status === 409) r = await call(app, conn, `${base}/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${send}`, { method: 'PATCH', body: { ...conference, ...invite } });
   let url = meetLink(r.json);
   // The room is made a moment after the event: ask again a few times.
   for (let i = 0; !url && i < 3; i++) {
@@ -138,7 +142,7 @@ export async function moveVideo(app: App, appt: any): Promise<void> {
   if (!ref?.connection_id || !ref.event_id) return;
   const conn = parseJson(app.db.get<any>(`SELECT * FROM oauth_connections WHERE id = ? AND status = 'ok'`, ref.connection_id), ['settings']) as Conn | undefined;
   if (!conn) return;
-  if (ref.provider === 'meet') await call(app, conn, `${GOOGLE}/calendars/${encodeURIComponent(ref.calendar_id || 'primary')}/events/${encodeURIComponent(ref.event_id)}?sendUpdates=none`, { method: 'PATCH', body: { start: { dateTime: appt.start_at }, end: { dateTime: appt.end_at } } }, [404, 410]);
+  if (ref.provider === 'meet') await call(app, conn, `${GOOGLE}/calendars/${encodeURIComponent(ref.calendar_id || 'primary')}/events/${encodeURIComponent(ref.event_id)}?sendUpdates=${app.services.folegoGuest?.(appt) ? 'all' : 'none'}`, { method: 'PATCH', body: { start: { dateTime: appt.start_at }, end: { dateTime: appt.end_at } } }, [404, 410]);
   else if (ref.provider === 'teams') await call(app, conn, `${GRAPH}/me/events/${encodeURIComponent(ref.event_id)}`, { method: 'PATCH', body: { start: { dateTime: appt.start_at.replace(/\.\d{3}Z$/, '').replace(/Z$/, ''), timeZone: 'UTC' }, end: { dateTime: appt.end_at.replace(/\.\d{3}Z$/, '').replace(/Z$/, ''), timeZone: 'UTC' } } }, [404]);
 }
 
@@ -148,6 +152,6 @@ export async function removeVideo(app: App, appt: any): Promise<void> {
   if (!ref?.connection_id || !ref.event_id) return;
   const conn = parseJson(app.db.get<any>(`SELECT * FROM oauth_connections WHERE id = ? AND status = 'ok'`, ref.connection_id), ['settings']) as Conn | undefined;
   if (!conn) return;
-  if (ref.provider === 'meet') await call(app, conn, `${GOOGLE}/calendars/${encodeURIComponent(ref.calendar_id || 'primary')}/events/${encodeURIComponent(ref.event_id)}?sendUpdates=none`, { method: 'DELETE' }, [404, 410]);
+  if (ref.provider === 'meet') await call(app, conn, `${GOOGLE}/calendars/${encodeURIComponent(ref.calendar_id || 'primary')}/events/${encodeURIComponent(ref.event_id)}?sendUpdates=${app.services.folegoGuest?.(appt) ? 'all' : 'none'}`, { method: 'DELETE' }, [404, 410]);
   else if (ref.provider === 'teams') await call(app, conn, `${GRAPH}/me/events/${encodeURIComponent(ref.event_id)}`, { method: 'DELETE' }, [404]);
 }

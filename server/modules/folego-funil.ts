@@ -370,6 +370,26 @@ export const folegoFunilModule: Module = {
         meeting_url: link,
       };
     };
+    // --- sala antes dos avisos, e o lead como convidado no Google ------------------------------
+    const temGoogle = () => !!db.get(`SELECT 1 FROM oauth_connections WHERE purpose = 'calendar' AND provider = 'google' AND status = 'ok'`);
+    app.services.folegoGuest = (appt: any): string => {
+      const loc = appt?.location_id;
+      if (!loc || !flagOn(loc) || !appt.contact_id) return '';
+      return String(getContact(app, loc, appt.contact_id)?.email ?? '').trim();
+    };
+    /** Cria o Meet ao marcar, para a confirmação e as automações já saírem com o link. Null = nada a esperar. */
+    app.services.folegoSala = (appt: any, cal: any): Promise<{ invited: boolean }> | null => {
+      if (!flagOn(appt.location_id) || appt.meeting_url || cal.settings.meeting_location || !temGoogle()) return null;
+      const hosts = db.all<{ id: string; role: string; locations: string }>('SELECT id, role, locations FROM users ORDER BY created_at').filter((u) => u.role === 'admin' || String(u.locations).includes(appt.location_id)).map((u) => u.id);
+      const who = appt.contact_id ? getContact(app, appt.location_id, appt.contact_id) : null;
+      return (app.services.funilMeet ?? createVideo)(app, 'meet', appt, cal, hosts, [who?.name, who?.phone, appt.notes].filter(Boolean).join('\n'))
+        .then((r: any) => {
+          if (r.url) db.run(`UPDATE appointments SET meeting_url = ?, meeting_state = '', video_ref = ? WHERE id = ?`, r.url, r.ref ? JSON.stringify(r.ref) : null, appt.id);
+          else if (r.pending) db.run(`UPDATE appointments SET meeting_state = 'pending', video_ref = ? WHERE id = ?`, JSON.stringify(r.ref), appt.id);
+          return { invited: !!(r.url || r.pending) && !!app.services.folegoGuest!(appt) };
+        })
+        .catch((e: Error) => (console.error('[folego] meet', e.message), { invited: false }));
+    };
     router.get('/book/sala/:token', 'public', (ctx) => {
       const a = db.get('SELECT * FROM appointments WHERE manage_token = ?', ctx.params.token);
       const cal = a ? db.get('SELECT settings FROM calendars WHERE id = ?', a.calendar_id) : null;

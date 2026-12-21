@@ -69,3 +69,24 @@ describe('cliques e datas', () => {
     expect(acts('appointment.manage_clicked')).toBe(1);
   });
 });
+
+describe('sala antes dos avisos', () => {
+  it('só avisa depois de criar o Meet, sem repetir a confirmação do CRM', async () => {
+    flag('all');
+    t.app.db.insert('oauth_connections', { id: 'g1', purpose: 'calendar', provider: 'google', user_id: t.app.db.get<any>('SELECT id FROM users').id, location_id: t.api.location, status: 'ok', settings: '{}', created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    t.app.services.funilMeet = async () => {
+      await new Promise((r) => setTimeout(r, 100));
+      return { url: 'https://meet.google.com/xxx-yyyy-zzz', ref: { provider: 'meet', event_id: 'e1' } };
+    };
+    const seen: string[] = [];
+    t.app.events.on('appointment.booked', (e: any) => seen.push(e.data.appointment.meeting_url));
+    const a = await book('e@example.com', 144);
+    expect(seen).toEqual([]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seen).toEqual(['https://meet.google.com/xxx-yyyy-zzz']);
+    expect(t.app.db.get<any>(`SELECT COUNT(*) AS n FROM messages WHERE contact_id = ? AND source = 'Terminbestätigung'`, a.contact_id).n).toBe(0);
+    expect(t.app.services.folegoGuest!(a)).toBe('e@example.com');
+    flag('off');
+    expect(t.app.services.folegoGuest!(a)).toBe('');
+  });
+});
