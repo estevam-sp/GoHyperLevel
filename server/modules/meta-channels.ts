@@ -28,7 +28,7 @@ import {
   type InboundMessage,
   type MetaChannel,
   type StatusUpdate,
-  type TemplateInfo,
+  type TemplateInfo, placeholders,
 } from '../services/meta.js';
 import { openSecret, sealSecret } from './mail-sync.js';
 import { inboundGate } from '../services/inbound-gate.js';
@@ -468,6 +468,48 @@ export const metaChannelsModule: Module = {
       tplCache.set(loc, { at: Date.now(), list });
       return list;
     };
+    // Fork Fôlego: criar modelos (só texto) e acompanhar a análise da Meta sem sair do CRM. Só com a flag folego_funil.
+    const waba = (loc: string): Account => {
+      const a = account(loc);
+      if (!configured(a, 'whatsapp') || !a!.wa_business_account_id) throw bad('Conecte o WhatsApp oficial e informe o ID da conta do WhatsApp Business.');
+      return a!;
+    };
+    const folegoOnly = (loc: string) => {
+      if (!app.services.folegoOn?.(loc)) throw notFound('Recurso indisponível nesta subconta.');
+    };
+    router.get('/api/settings/meta/templates', 'location', async (ctx) => {
+      if (!app.services.folegoOn?.(ctx.locationId)) return { enabled: false, templates: [] };
+      const a = waba(ctx.locationId);
+      const r = await relay(() => graph<any>(a, 'whatsapp', 'GET', `${a.wa_business_account_id}/message_templates?fields=name,language,status,category,components,rejected_reason&limit=250`));
+      const list = (Array.isArray(r?.data) ? r.data : []).map((t: any) => ({
+        ...templateInfo(t),
+        rejected_reason: t.rejected_reason && t.rejected_reason !== 'NONE' ? String(t.rejected_reason) : '',
+      }));
+      return { enabled: true, templates: list.sort((x: TemplateInfo, y: TemplateInfo) => x.name.localeCompare(y.name)) };
+    });
+    router.post('/api/settings/meta/templates', 'location', async (ctx) => {
+      folegoOnly(ctx.locationId);
+      const a = waba(ctx.locationId);
+      const name = String(ctx.body?.name ?? '').trim();
+      if (!/^[a-z0-9_]{1,512}$/.test(name)) throw bad('Nome: use só letras minúsculas, números e _ (ex.: confirmacao_reuniao).');
+      const category = String(ctx.body?.category ?? '');
+      if (!['UTILITY', 'MARKETING'].includes(category)) throw bad('Escolha a categoria.');
+      const language = String(ctx.body?.language ?? '');
+      if (!['pt_BR', 'en_US', 'es'].includes(language)) throw bad('Escolha o idioma.');
+      const text = String(ctx.body?.body ?? '').trim();
+      if (!text || text.length > 1024) throw bad('O texto precisa ter de 1 a 1024 caracteres.');
+      const vars = placeholders(text);
+      if (vars.some((v, i) => v !== String(i + 1))) throw bad('Use os campos em ordem: {{1}}, {{2}}, {{3}}…');
+      if (/^\{\{|\}\}$/.test(text)) throw bad('A Meta não aceita campo no começo ou no fim do texto. Escreva algo antes e depois.');
+      const examples = (Array.isArray(ctx.body?.examples) ? ctx.body.examples : []).map((x: unknown) => String(x ?? '').trim().slice(0, 200));
+      if (vars.some((_v, i) => !examples[i])) throw bad('Preencha um exemplo para cada campo; a Meta exige.');
+      const component: Record<string, unknown> = { type: 'BODY', text };
+      if (vars.length) component.example = { body_text: [examples.slice(0, vars.length)] };
+      const r = await relay(() => graph<any>(a, 'whatsapp', 'POST', `${a.wa_business_account_id}/message_templates`, { name, language, category, components: [component] }));
+      tplCache.delete(ctx.locationId);
+      return { ok: true, status: String(r?.status ?? 'PENDING') };
+    });
+
     // The approved templates of a sub-account for modules that send them in bulk (WhatsApp campaigns): (locationId, fresh?) => TemplateInfo[].
     app.services.metaTemplates = templates;
 

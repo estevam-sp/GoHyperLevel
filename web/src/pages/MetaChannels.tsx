@@ -7,6 +7,7 @@ import { ChannelIcon, TemplatePreview, TemplateSlots } from './MetaInbox';
 import { SignupLink } from '../referrals';
 import { FolegoMetaPicker } from './FolegoMetaPicker'; // Fork Fôlego
 import { FolegoWhatsAppSignup } from './FolegoWhatsAppSignup'; // Fork Fôlego
+import { FolegoWaModelos } from './FolegoWaModelos'; // Fork Fôlego
 
 /** Einstellungen → Kanäle: WhatsApp Business, Facebook Messenger and Instagram Direct (Meta). */
 
@@ -123,6 +124,7 @@ export function MetaSettings() {
             <Input type="password" autoComplete="new-password" value={f.wa_token} onChange={(v) => set({ wa_token: v })} placeholder={d.whatsapp.token_set ? '•••••• gespeichert – leer lassen zum Behalten' : 'EAAG…'} />
           </Field>
           <ResultLine r={results.whatsapp} />
+          {d.whatsapp.configured && d.whatsapp.business_account_id && <FolegoWaModelos key={d.whatsapp.business_account_id} />}
           {(d.whatsapp.configured || d.whatsapp.phone_number_id) && (
             <button className="btn small secondary" onClick={() => disconnect('whatsapp')}>
               WhatsApp trennen
