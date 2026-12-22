@@ -636,7 +636,9 @@ export const metaChannelsModule: Module = {
       for (const ch of META_CHANNELS) {
         const viaEvolution = ch === 'whatsapp' ? app.services.waStatus?.(ctx.locationId, c) : undefined;
         if (viaEvolution) {
-          channels[ch] = viaEvolution;
+          // Fork: com a API oficial também configurada (só na subconta Fôlego), a conversa oferece envio de modelo por ela.
+          const oficial = !!app.services.folegoOn?.(ctx.locationId) && configured(a, 'whatsapp') && !!a!.wa_business_account_id;
+          channels[ch] = oficial ? { ...viaEvolution, oficial: true } : viaEvolution;
           continue;
         }
         if (!configured(a, ch)) {

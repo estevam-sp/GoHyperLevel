@@ -137,7 +137,9 @@ export function useMetaComposer(contact: any, messages: any[] | undefined) {
     key: ch,
     label: CHANNEL_LABELS[ch],
     render: (onSent, draft) =>
-      ch === 'whatsapp' && channels[ch]?.evolution ? (
+      ch === 'whatsapp' && channels[ch]?.oficial ? (
+        <WaDuasVias key={`${cid}:${ch}`} contact={contact} st={channels[ch]} onSent={onSent} />
+      ) : ch === 'whatsapp' && channels[ch]?.evolution ? (
         <EvolutionChatComposer key={`${cid}:${ch}`} contact={contact} st={channels[ch]} onSent={onSent} />
       ) : (
         <MetaComposerPanel key={`${cid}:${ch}`} channel={ch} contact={contact} st={channels[ch]} onSent={onSent} draft={draft} />
@@ -212,10 +214,32 @@ export function TemplateSlots({ t, values, onChange, hint }: { t: any; values: R
   );
 }
 
-function MetaComposerPanel({ channel, contact, st, onSent, draft }: { channel: string; contact: any; st: any; onSent: () => void; draft?: ComposerDraft }) {
+/** Fork: subconta com número por QR code e API oficial – escolhe por onde sai. Pela oficial, só modelo aprovado. */
+function WaDuasVias({ contact, st, onSent }: { contact: any; st: any; onSent: () => void }) {
+  const [oficial, setOficial] = useState(false);
+  return (
+    <>
+      <div className="seg" role="group" aria-label="Enviar por">
+        <button type="button" className={oficial ? '' : 'on'} onClick={() => setOficial(false)}>
+          Número do QR code
+        </button>
+        <button type="button" className={oficial ? 'on' : ''} onClick={() => setOficial(true)}>
+          {/* i18n-ignore */}Modelo (API oficial)
+        </button>
+      </div>
+      {oficial ? (
+        <MetaComposerPanel channel="whatsapp" contact={contact} st={{ reachable: st.reachable, reason: st.reason, limit: st.limit, templates: true }} onSent={onSent} soModelo />
+      ) : (
+        <EvolutionChatComposer contact={contact} st={st} onSent={onSent} />
+      )}
+    </>
+  );
+}
+
+function MetaComposerPanel({ channel, contact, st, onSent, draft, soModelo }: { channel: string; contact: any; st: any; onSent: () => void; draft?: ComposerDraft; soModelo?: boolean }) {
   const open = !!st.window?.open;
   // A draft starts in text mode with its text; with the 24-hour window closed the text stays visible but only a template can go out.
-  const [mode, setMode] = useState<'text' | 'template'>(channel === 'whatsapp' && !open && !draft ? 'template' : 'text');
+  const [mode, setMode] = useState<'text' | 'template'>(soModelo || (channel === 'whatsapp' && !open && !draft) ? 'template' : 'text');
   const [body, setBody] = useState('');
   const [tpl, setTpl] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
@@ -259,14 +283,14 @@ function MetaComposerPanel({ channel, contact, st, onSent, draft }: { channel: s
   return (
     <>
       <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <WindowState channel={channel} st={st} />
+        {!soModelo && <WindowState channel={channel} st={st} />}
         {fill.offer && <DraftOffer onTake={fill.take} />}
         {st.via && (
           <span className="muted small" title={st.via}>
             <Icon name="send" size={12} /> {st.via}
           </span>
         )}
-        {channel === 'whatsapp' && (
+        {channel === 'whatsapp' && !soModelo && (
           <div className="seg" role="group" aria-label="Art">
             <button type="button" className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')}>
               Text

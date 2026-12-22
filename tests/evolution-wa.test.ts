@@ -172,6 +172,17 @@ describe('entrada, envio e status', () => {
     expect(t.app.db.get(`SELECT status FROM messages WHERE provider_id = 'OUT1'`).status).toBe('read');
   });
 
+  it('com a API oficial configurada, só a subconta Fôlego ganha a opção de modelo', async () => {
+    const status = async () => (await t.api.get(`/api/messages/meta/status?contact_id=${contactId}`)).data.channels.whatsapp;
+    const antes = t.app.services.folegoOn;
+    expect((await t.api.put('/api/settings/meta', { wa_phone_number_id: '777', wa_business_account_id: '888', wa_token: 'EAAFakeTokenOficial1234567890abcdefghij' })).status).toBe(200); // oss-check: allow (token falso de teste)
+    t.app.services.folegoOn = () => false;
+    expect(await status()).not.toHaveProperty('oficial');
+    t.app.services.folegoOn = () => true;
+    expect(await status()).toMatchObject({ evolution: true, oficial: true });
+    t.app.services.folegoOn = antes;
+  });
+
   it('falha da Evolution vira mensagem “failed” com o motivo', async () => {
     const n = nums[0];
     t.app.services.evoFetch = async (u: string, i?: RequestInit) => (String(u).includes('/message/sendText/') ? new Response(JSON.stringify({ response: { message: ['Número não existe no WhatsApp'] } }), { status: 400 }) : fake(u, i));
